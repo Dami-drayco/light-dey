@@ -1,0 +1,6 @@
+{
+  "name": "LightDey",
+  "description": "Live crowdsourced electricity status map and Area Light Score ratings across all 36 Nigerian states, FCT, and 774 LGAs.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

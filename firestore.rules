@@ -1,0 +1,319 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        (request.auth.token.email == 'olugbemidamilare@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidZone(data) {
+      return data.keys().hasAll([
+        'id', 'name', 'stateId', 'stateName', 'lgaId', 'lgaName',
+        'centreLat', 'centreLng', 'gridCell', 'avgRentNgn',
+        'createdByUid', 'status', 'visibility', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'name', 'stateId', 'stateName', 'lgaId', 'lgaName',
+        'centreLat', 'centreLng', 'gridCell', 'avgRentNgn',
+        'createdByUid', 'status', 'mergedIntoZoneId', 'visibility', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+      && isValidId(data.stateId) && data.stateId.size() <= 64
+      && data.stateName is string && data.stateName.size() >= 2 && data.stateName.size() <= 64
+      && isValidId(data.lgaId) && data.lgaId.size() <= 64
+      && data.lgaName is string && data.lgaName.size() >= 2 && data.lgaName.size() <= 80
+      && data.centreLat is number && data.centreLat >= -90 && data.centreLat <= 90
+      && data.centreLng is number && data.centreLng >= -180 && data.centreLng <= 180
+      && data.gridCell is string && data.gridCell.size() >= 1 && data.gridCell.size() <= 40
+      && data.avgRentNgn is number && data.avgRentNgn >= 0 && data.avgRentNgn <= 100000000
+      && isValidId(data.createdByUid)
+      && data.status in ['active', 'merged', 'flagged']
+      && (!('mergedIntoZoneId' in data) || (data.mergedIntoZoneId is string && data.mergedIntoZoneId.size() <= 128))
+      && data.visibility == 'public'
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidZoneStatus(data) {
+      return data.keys().hasAll([
+        'zoneId', 'status', 'confidence', 'reporterCount', 'onVotes', 'offVotes',
+        'todayHoursOn', 'avgHoursPerDay', 'uptimePct', 'nightAvailabilityPct',
+        'predictabilityPct', 'outageFrequencyScore', 'lightScore', 'grade',
+        'daysHistory', 'totalReports', 'scorePublished', 'lastReporterUid',
+        'visibility', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'zoneId', 'status', 'confidence', 'reporterCount', 'onVotes', 'offVotes',
+        'todayHoursOn', 'avgHoursPerDay', 'uptimePct', 'nightAvailabilityPct',
+        'predictabilityPct', 'outageFrequencyScore', 'lightScore', 'grade',
+        'daysHistory', 'totalReports', 'scorePublished', 'lastReporterUid',
+        'visibility', 'updatedAt'
+      ])
+      && isValidId(data.zoneId)
+      && data.status in ['on', 'off', 'unknown']
+      && data.confidence is number && data.confidence >= 0 && data.confidence <= 100
+      && data.reporterCount is number && data.reporterCount >= 0 && data.reporterCount <= 100000
+      && data.onVotes is number && data.onVotes >= 0 && data.onVotes <= 100000
+      && data.offVotes is number && data.offVotes >= 0 && data.offVotes <= 100000
+      && data.todayHoursOn is number && data.todayHoursOn >= 0 && data.todayHoursOn <= 24
+      && data.avgHoursPerDay is number && data.avgHoursPerDay >= 0 && data.avgHoursPerDay <= 24
+      && data.uptimePct is number && data.uptimePct >= 0 && data.uptimePct <= 100
+      && data.nightAvailabilityPct is number && data.nightAvailabilityPct >= 0 && data.nightAvailabilityPct <= 100
+      && data.predictabilityPct is number && data.predictabilityPct >= 0 && data.predictabilityPct <= 100
+      && data.outageFrequencyScore is number && data.outageFrequencyScore >= 0 && data.outageFrequencyScore <= 100
+      && data.lightScore is number && data.lightScore >= 0 && data.lightScore <= 100
+      && data.grade in ['A', 'B', 'C', 'D', 'E']
+      && data.daysHistory is number && data.daysHistory >= 0 && data.daysHistory <= 3650
+      && data.totalReports is number && data.totalReports >= 0 && data.totalReports <= 1000000
+      && data.scorePublished is bool
+      && isValidId(data.lastReporterUid)
+      && data.visibility == 'public'
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+        'zoneId', 'authorUid', 'authorLabel', 'status', 'source',
+        'deviceId', 'clientTimestamp', 'visibility', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'zoneId', 'authorUid', 'authorLabel', 'status', 'source',
+        'deviceId', 'clientTimestamp', 'visibility', 'createdAt'
+      ])
+      && isValidId(data.zoneId)
+      && isValidId(data.authorUid)
+      && data.authorLabel is string && data.authorLabel.size() >= 1 && data.authorLabel.size() <= 60
+      && data.status in ['on', 'off']
+      && data.source in ['gps', 'manual', 'confirm']
+      && data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 80
+      && data.clientTimestamp is number && data.clientTimestamp > 0
+      && data.visibility == 'public'
+      && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'displayAlias', 'homeZoneId', 'streak', 'totalReports',
+        'badges', 'languageFlavour', 'alertsEnabled', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'displayAlias', 'homeZoneId', 'streak', 'totalReports',
+        'badges', 'languageFlavour', 'alertsEnabled', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && data.displayAlias is string && data.displayAlias.size() >= 1 && data.displayAlias.size() <= 60
+      && data.homeZoneId is string && data.homeZoneId.size() <= 128
+      && data.streak is number && data.streak >= 0 && data.streak <= 10000
+      && data.totalReports is number && data.totalReports >= 0 && data.totalReports <= 1000000
+      && data.badges is list && data.badges.size() <= 12
+      && (data.badges.size() == 0 || data.badges[0] is string)
+      && data.languageFlavour in ['pidgin', 'english']
+      && data.alertsEnabled is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+      && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+      && isValidId(data.uid)
+      && data.email is string && data.email.size() <= 160
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidFollow(data) {
+      return data.keys().hasAll(['userId', 'zoneId', 'alertsEnabled', 'createdAt'])
+      && data.keys().hasOnly(['userId', 'zoneId', 'alertsEnabled', 'createdAt'])
+      && isValidId(data.userId)
+      && isValidId(data.zoneId)
+      && data.alertsEnabled is bool
+      && data.createdAt is timestamp;
+    }
+
+    function isValidComparison(data) {
+      return data.keys().hasAll(['id', 'userId', 'zoneAId', 'zoneBId', 'createdAtMs', 'createdAt'])
+      && data.keys().hasOnly(['id', 'userId', 'zoneAId', 'zoneBId', 'createdAtMs', 'createdAt'])
+      && isValidId(data.id)
+      && isValidId(data.userId)
+      && isValidId(data.zoneAId)
+      && isValidId(data.zoneBId)
+      && data.createdAtMs is number && data.createdAtMs > 0
+      && data.createdAt is timestamp;
+    }
+
+    match /zones/{zoneId} {
+      allow get: if isValidId(zoneId);
+      allow list: if resource.data.visibility == 'public';
+      allow create: if isVerifiedUser()
+        && isValidId(zoneId)
+        && isValidZone(incoming())
+        && incoming().id == zoneId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(zoneId)
+        && isValidZone(incoming())
+        && incoming().id == existing().id
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().status != 'merged'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().status == 'flagged')
+        );
+      allow delete: if isAdmin() && isValidId(zoneId);
+    }
+
+    match /zone_status/{zoneId} {
+      allow get: if isValidId(zoneId);
+      allow list: if resource.data.visibility == 'public';
+      allow create: if isVerifiedUser()
+        && isValidId(zoneId)
+        && isValidZoneStatus(incoming())
+        && incoming().zoneId == zoneId
+        && incoming().lastReporterUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/zones/$(zoneId));
+      allow update: if isVerifiedUser()
+        && isValidId(zoneId)
+        && isValidZoneStatus(incoming())
+        && incoming().zoneId == existing().zoneId
+        && incoming().lastReporterUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'confidence', 'reporterCount', 'onVotes', 'offVotes',
+            'todayHoursOn', 'totalReports', 'lastReporterUid', 'updatedAt'
+          ])
+        );
+      allow delete: if isAdmin() && isValidId(zoneId);
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId);
+      allow list: if resource.data.visibility == 'public';
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/zones/$(incoming().zoneId));
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isVerifiedUser() && resource.data.uid == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if (isOwner(userId) || isAdmin())
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayAlias', 'homeZoneId', 'streak', 'totalReports',
+          'badges', 'languageFlavour', 'alertsEnabled', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /private/{docId} {
+        allow get: if isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId)
+          && isValidId(docId)
+          && isValidPrivateInfo(incoming())
+          && incoming().uid == userId
+          && incoming().updatedAt == request.time;
+        allow update: if (isOwner(userId) || isAdmin())
+          && isValidId(docId)
+          && isValidPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(docId);
+      }
+
+      match /comparisons/{compId} {
+        allow get: if isValidId(compId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId)
+          && isValidId(compId)
+          && isValidComparison(incoming())
+          && incoming().id == compId
+          && incoming().userId == userId
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(compId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /follows/{followId} {
+      allow get: if isVerifiedUser() && isValidId(followId) && resource.data.userId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(followId)
+        && isValidFollow(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/zones/$(incoming().zoneId));
+      allow update: if isVerifiedUser()
+        && isValidId(followId)
+        && isValidFollow(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().zoneId == existing().zoneId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['alertsEnabled']);
+      allow delete: if isVerifiedUser() && isValidId(followId) && existing().userId == request.auth.uid;
+    }
+
+    match /admins/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if false;
+      allow write: if false;
+    }
+  }
+}

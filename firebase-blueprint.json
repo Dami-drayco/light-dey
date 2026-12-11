@@ -1,0 +1,216 @@
+{
+  "entities": {
+    "Zone": {
+      "title": "Zone",
+      "description": "A crowdsourced transformer/feeder-level neighborhood zone (~500m-1km grid) in Nigeria.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "stateId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stateName": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "lgaId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lgaName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "centreLat": { "type": "number" },
+        "centreLng": { "type": "number" },
+        "gridCell": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "avgRentNgn": { "type": "number" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "merged", "flagged"] },
+        "mergedIntoZoneId": { "type": "string", "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "stateId",
+        "stateName",
+        "lgaId",
+        "lgaName",
+        "centreLat",
+        "centreLng",
+        "gridCell",
+        "avgRentNgn",
+        "createdByUid",
+        "status",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ZoneStatus": {
+      "title": "ZoneStatus",
+      "description": "Pre-aggregated live status, uptime metrics, and Light Score for a Nigerian zone.",
+      "type": "object",
+      "properties": {
+        "zoneId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["on", "off", "unknown"] },
+        "confidence": { "type": "number" },
+        "reporterCount": { "type": "number" },
+        "onVotes": { "type": "number" },
+        "offVotes": { "type": "number" },
+        "todayHoursOn": { "type": "number" },
+        "avgHoursPerDay": { "type": "number" },
+        "uptimePct": { "type": "number" },
+        "nightAvailabilityPct": { "type": "number" },
+        "predictabilityPct": { "type": "number" },
+        "outageFrequencyScore": { "type": "number" },
+        "lightScore": { "type": "number" },
+        "grade": { "type": "string", "enum": ["A", "B", "C", "D", "E"] },
+        "daysHistory": { "type": "number" },
+        "totalReports": { "type": "number" },
+        "scorePublished": { "type": "boolean" },
+        "lastReporterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "zoneId",
+        "status",
+        "confidence",
+        "reporterCount",
+        "onVotes",
+        "offVotes",
+        "todayHoursOn",
+        "avgHoursPerDay",
+        "uptimePct",
+        "nightAvailabilityPct",
+        "predictabilityPct",
+        "outageFrequencyScore",
+        "lightScore",
+        "grade",
+        "daysHistory",
+        "totalReports",
+        "scorePublished",
+        "lastReporterUid",
+        "visibility",
+        "updatedAt"
+      ]
+    },
+    "PowerReport": {
+      "title": "PowerReport",
+      "description": "Append-only crowdsourced electricity status report for a snapped zone.",
+      "type": "object",
+      "properties": {
+        "zoneId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["on", "off"] },
+        "source": { "type": "string", "enum": ["gps", "manual", "confirm"] },
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "clientTimestamp": { "type": "number" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "zoneId",
+        "authorUid",
+        "authorLabel",
+        "status",
+        "source",
+        "deviceId",
+        "clientTimestamp",
+        "visibility",
+        "createdAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public gamification and preference profile without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayAlias": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "homeZoneId": { "type": "string", "maxLength": 128 },
+        "streak": { "type": "number" },
+        "totalReports": { "type": "number" },
+        "badges": { "type": "array" },
+        "languageFlavour": { "type": "string", "enum": ["pidgin", "english"] },
+        "alertsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayAlias",
+        "homeZoneId",
+        "streak",
+        "totalReports",
+        "badges",
+        "languageFlavour",
+        "alertsEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document for user email and private account metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "User subscription to flip alerts for a specific Nigerian zone.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "zoneId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "alertsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "zoneId", "alertsEnabled", "createdAt"]
+    },
+    "UserComparison": {
+      "title": "UserComparison",
+      "description": "Saved side-by-side rent/power area comparison for optional cross-device sync.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "zoneAId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "zoneBId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "zoneAId", "zoneBId", "createdAtMs", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/zones/{zoneId}": {
+      "schema": { "$ref": "#/entities/Zone" },
+      "description": "Public snapped neighborhood zones across Nigeria."
+    },
+    "/zone_status/{zoneId}": {
+      "schema": { "$ref": "#/entities/ZoneStatus" },
+      "description": "Pre-aggregated live status and Light Score per zone."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/PowerReport" },
+      "description": "Append-only crowdsourced power status reports."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Non-PII user profile with home zone, streak, and badges."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only PII document."
+    },
+    "/users/{userId}/comparisons/{compId}": {
+      "schema": { "$ref": "#/entities/UserComparison" },
+      "description": "Owner-only saved rent comparisons."
+    },
+    "/follows/{followId}": {
+      "schema": { "$ref": "#/entities/Follow" },
+      "description": "User-followed zones for flip alerts."
+    }
+  }
+}
