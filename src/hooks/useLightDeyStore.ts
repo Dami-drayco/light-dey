@@ -16,7 +16,6 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { buildSeedZones } from '../data/seedZones';
 import { findLgaById, makeSlugId } from '../data/nigeriaHierarchy';
 import {
   auth,
@@ -77,7 +76,7 @@ const DEFAULT_PREFS: UserPreferences = {
   lastReportDate: null,
   followedZoneIds: ['lagos-yaba-unilag', 'lagos-lekki-phase1'],
   onboardingDone: false,
-  demoDataCleared: false,
+  demoDataCleared: true,
   savedComparisons: [],
 };
 
@@ -429,8 +428,8 @@ export function useLightDeyStore() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, user?.uid]);
 
-  // Combine seeded zones, local custom zones, remote Firestore zones, and all reports
-  const seedZones = useMemo(() => buildSeedZones(), []);
+  // Combine local custom zones, remote Firestore zones, and all reports.
+  // No demo/seed neighbourhoods: only real areas created by reporters.
 
   const allReports = useMemo(() => {
     const byId = new Map<string, PowerReport>();
@@ -442,11 +441,6 @@ export function useLightDeyStore() {
   const zones: ZoneWithStatus[] = useMemo(() => {
     const byId = new Map<string, ZoneWithStatus>();
 
-    if (!prefs.demoDataCleared) {
-      for (const sz of seedZones) {
-        byId.set(sz.id, sz);
-      }
-    }
     for (const cz of customZones) {
       byId.set(cz.id, cz);
     }
@@ -495,7 +489,7 @@ export function useLightDeyStore() {
           live: evaluated,
         };
       });
-  }, [seedZones, customZones, remoteZones, remoteStatuses, allReports, prefs.demoDataCleared]);
+  }, [customZones, remoteZones, remoteStatuses, allReports]);
 
   // Watch followed zones for status flips (US-5 debounced flip alerts)
   const prevStatusMapRef = useRef<Record<string, ZoneStatusRecord['status']>>({});
@@ -996,22 +990,9 @@ export function useLightDeyStore() {
     setAlerts((prev) => prev.map((a) => ({ ...a, read: true })));
   }, []);
 
-  const clearDemoData = useCallback(() => {
-    setPrefs((prev) => ({
-      ...prev,
-      demoDataCleared: true,
-      followedZoneIds: prev.followedZoneIds.filter((id) => !seedZones.some((sz) => sz.id === id)),
-    }));
-    showToast('Demo neighbourhoods removed — 37 states & 774 LGAs remain ready', 'info');
-  }, [seedZones, showToast]);
+  const clearDemoData = useCallback(() => {}, []);
 
-  const restoreDemoData = useCallback(() => {
-    setPrefs((prev) => ({
-      ...prev,
-      demoDataCleared: false,
-    }));
-    showToast('Demo neighbourhoods restored', 'success');
-  }, [showToast]);
+  const restoreDemoData = useCallback(() => {}, []);
 
   const saveComparison = useCallback(
     async (zoneAId: string, zoneBId: string) => {
