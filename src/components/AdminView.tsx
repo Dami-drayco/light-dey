@@ -5,7 +5,6 @@ import {
   doc,
   getDocs,
   limit,
-  orderBy,
   query,
   serverTimestamp,
   updateDoc,
@@ -72,13 +71,9 @@ export function AdminView() {
       const [zonesSnap, statusSnap, reportsSnap] = await Promise.all([
         getDocs(query(collection(db, 'zones'), where('visibility', '==', 'public'), limit(500))),
         getDocs(query(collection(db, 'zone_status'), where('visibility', '==', 'public'), limit(500))),
+        // No orderBy here: avoids needing a composite index; sorted client-side below.
         getDocs(
-          query(
-            collection(db, 'reports'),
-            where('visibility', '==', 'public'),
-            orderBy('clientTimestamp', 'desc'),
-            limit(200)
-          )
+          query(collection(db, 'reports'), where('visibility', '==', 'public'), limit(200))
         ),
       ]);
       const statusByZone = new Map<string, Record<string, unknown>>();
@@ -115,6 +110,7 @@ export function AdminView() {
           clientTimestamp: Number(data.clientTimestamp || 0),
         });
       });
+      reportList.sort((a, b) => b.clientTimestamp - a.clientTimestamp);
       setReports(reportList);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin data');
