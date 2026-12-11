@@ -14,7 +14,7 @@ import {
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, db, signInWithGooglePopup, signOutUser } from '../lib/firebase';
 
-const ADMIN_EMAIL = 'olugbemidamilare@gmail.com';
+const ADMIN_EMAILS = ['olugbemidamilare@gmail.com', 'mrdamilareofficial@gmail.com'];
 
 interface AdminZone {
   id: string;
@@ -55,7 +55,7 @@ export function AdminView() {
   const [mergeTarget, setMergeTarget] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const isAdmin = !!user && !user.isAnonymous && user.email === ADMIN_EMAIL;
+  const isAdmin = !!user && !user.isAnonymous && !!user.email && ADMIN_EMAILS.includes(user.email);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
