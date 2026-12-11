@@ -282,33 +282,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center justify-between gap-4 pt-3 border-t border-[#EFECE6]">
-              <div>
-                <div className="text-sm font-medium text-[#141413]">Demo neighbourhoods</div>
-                <div className="text-xs text-[#5C5A55]">
-                  {prefs.demoDataCleared
-                    ? 'Demo neighbourhoods cleared (37 states & 774 LGAs intact)'
-                    : 'Sample Nigerian neighbourhoods loaded for instant testing'}
-                </div>
-              </div>
-              {prefs.demoDataCleared ? (
-                <button
-                  type="button"
-                  onClick={onRestoreDemo}
-                  className="min-h-[38px] px-3.5 rounded-lg border border-[#D6D2C9] bg-[#FAF9F6] text-xs font-semibold text-[#141413] cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Restore demo
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onClearDemo}
-                  className="min-h-[38px] px-3.5 rounded-lg border border-[#C81E1E]/40 text-xs font-semibold text-[#C81E1E] hover:bg-[#FEF2F2] cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Delete demo data
-                </button>
-              )}
-            </div>
           </div>
 
           {/* Followed Areas */}

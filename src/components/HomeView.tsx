@@ -94,7 +94,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </button>
                 <div className="text-xs text-[#5C5A55] mt-1">
                   {homeZone.lgaName} · {homeZone.stateName} · Grid {homeZone.gridCell}
-                  {homeZone.isDemo ? ' · Demo data' : ''}
+                  
                 </div>
               </div>
 
