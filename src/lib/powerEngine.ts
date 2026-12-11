@@ -431,7 +431,7 @@ export function buildWhatsAppShareText(zone: ZoneWithStatus, flavour: LanguageFl
 
 export function createInitialZoneSkeleton(
   partial: Pick<ZoneRecord, 'id' | 'name' | 'stateId' | 'stateName' | 'lgaId' | 'lgaName' | 'centreLat' | 'centreLng' | 'gridCell' | 'avgRentNgn' | 'createdByUid'>,
-  initialPower: 'on' | 'off',
+  initialPower: PowerState,
   nowMs = Date.now()
 ): ZoneWithStatus {
   const timeline24h: PowerState[] = Array.from({ length: 24 }, (_, idx) =>
@@ -446,29 +446,29 @@ export function createInitialZoneSkeleton(
     live: {
       zoneId: partial.id,
       status: initialPower,
-      confidence: 72,
-      reporterCount: 1,
+      confidence: initialPower === 'unknown' ? 0 : 72,
+      reporterCount: initialPower === 'unknown' ? 0 : 1,
       onVotes: initialPower === 'on' ? 1 : 0,
       offVotes: initialPower === 'off' ? 1 : 0,
       todayHoursOn: initialPower === 'on' ? 1 : 0,
-      avgHoursPerDay: initialPower === 'on' ? 10 : 6,
-      uptimePct: initialPower === 'on' ? 42 : 25,
-      nightAvailabilityPct: 35,
-      predictabilityPct: 40,
-      outageFrequencyScore: 45,
-      lightScore: 41,
+      avgHoursPerDay: initialPower === 'on' ? 10 : initialPower === 'off' ? 6 : 0,
+      uptimePct: initialPower === 'on' ? 42 : initialPower === 'off' ? 25 : 0,
+      nightAvailabilityPct: initialPower === 'unknown' ? 0 : 35,
+      predictabilityPct: initialPower === 'unknown' ? 0 : 40,
+      outageFrequencyScore: initialPower === 'unknown' ? 0 : 45,
+      lightScore: initialPower === 'unknown' ? 0 : 41,
       grade: 'D',
-      daysHistory: 1,
-      totalReports: 1,
+      daysHistory: initialPower === 'unknown' ? 0 : 1,
+      totalReports: initialPower === 'unknown' ? 0 : 1,
       scorePublished: false,
       lastReporterUid: partial.createdByUid,
       visibility: 'public',
       updatedAtMs: nowMs,
       stateSinceMs: nowMs,
-      freshnessTier: 'live',
+      freshnessTier: initialPower === 'unknown' ? 'none' : 'live',
       timeline24h,
       weeklyHours: [0, 0, 0, 0, 0, 0, initialPower === 'on' ? 1 : 0],
-      topReporters: [{ alias: 'First Reporter', reports: 1, streak: 1 }],
+      topReporters: initialPower === 'unknown' ? [] : [{ alias: 'First Reporter', reports: 1, streak: 1 }],
     },
   };
 }
