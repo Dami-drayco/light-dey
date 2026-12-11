@@ -7,6 +7,8 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    // GitHub Pages serves project sites under /<repo>/; set VITE_BASE_PATH there.
+    base: process.env.VITE_BASE_PATH || '/',
     plugins: [
       react(),
       tailwindcss(),
