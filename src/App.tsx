@@ -37,6 +37,9 @@ const ShareCardModal = React.lazy(() =>
 const OnboardingModal = React.lazy(() =>
   import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
 );
+const AdminView = React.lazy(() =>
+  import('./components/AdminView').then((m) => ({ default: m.AdminView }))
+);
 import { useLightDeyStore } from './hooks/useLightDeyStore';
 import { ShareCardVariant } from './lib/shareCardCanvas';
 import { AppTab } from './types/lightdey';
@@ -377,9 +380,24 @@ function LightDeyShell() {
 }
 
 export default function App() {
+  const [isAdminRoute, setIsAdminRoute] = useState(
+    () => window.location.hash.startsWith('#/admin')
+  );
+  useEffect(() => {
+    const onHashChange = () =>
+      setIsAdminRoute(window.location.hash.startsWith('#/admin'));
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
   return (
     <ErrorBoundary>
-      <LightDeyShell />
+      {isAdminRoute ? (
+        <Suspense fallback={<div className="p-6 text-sm">Loading admin…</div>}>
+          <AdminView />
+        </Suspense>
+      ) : (
+        <LightDeyShell />
+      )}
     </ErrorBoundary>
   );
 }
