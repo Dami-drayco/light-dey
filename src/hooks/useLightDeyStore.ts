@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, User } from 'firebase/auth';
+import { onAuthStateChanged, signInAnonymously, User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -185,6 +185,10 @@ export function useLightDeyStore() {
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
+      // No-login reporting: sign in anonymously so reports can sync live.
+      if (!firebaseUser) {
+        signInAnonymously(auth).catch(() => {});
+      }
     });
     return unsub;
   }, []);
@@ -532,7 +536,7 @@ export function useLightDeyStore() {
 
   // Flush queued offline reports to Firestore whenever online & signed in
   const flushQueuedReports = useCallback(async () => {
-    if (!isOnline || !user || !user.emailVerified) return;
+    if (!isOnline || !user) return;
     const pending = localReports.filter((r) => !r.synced);
     if (pending.length === 0) return;
 
@@ -632,7 +636,7 @@ export function useLightDeyStore() {
   }, [isOnline, user, localReports, zones, prefs.displayAlias, showToast]);
 
   useEffect(() => {
-    if (isOnline && user && user.emailVerified) {
+    if (isOnline && user) {
       flushQueuedReports();
     }
   }, [isOnline, user, flushQueuedReports]);
@@ -694,7 +698,7 @@ export function useLightDeyStore() {
       });
 
       const targetZone = zones.find((z) => z.id === zoneId);
-      if (isOnline && user && user.emailVerified && targetZone) {
+      if (isOnline && user && targetZone) {
         try {
           const zoneRef = doc(db, 'zones', targetZone.id);
           const zoneSnap = await getDoc(zoneRef);
