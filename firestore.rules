@@ -175,7 +175,7 @@ service cloud.firestore {
     match /zones/{zoneId} {
       allow get: if isValidId(zoneId);
       allow list: if resource.data.visibility == 'public';
-      allow create: if isVerifiedUser()
+      allow create: if isSignedIn()
         && isValidId(zoneId)
         && isValidZone(incoming())
         && incoming().id == zoneId
@@ -202,14 +202,14 @@ service cloud.firestore {
     match /zone_status/{zoneId} {
       allow get: if isValidId(zoneId);
       allow list: if resource.data.visibility == 'public';
-      allow create: if isVerifiedUser()
+      allow create: if isSignedIn()
         && isValidId(zoneId)
         && isValidZoneStatus(incoming())
         && incoming().zoneId == zoneId
         && incoming().lastReporterUid == request.auth.uid
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/zones/$(zoneId));
-      allow update: if isVerifiedUser()
+      allow update: if isSignedIn()
         && isValidId(zoneId)
         && isValidZoneStatus(incoming())
         && incoming().zoneId == existing().zoneId
@@ -228,7 +228,7 @@ service cloud.firestore {
     match /reports/{reportId} {
       allow get: if isValidId(reportId);
       allow list: if resource.data.visibility == 'public';
-      allow create: if isVerifiedUser()
+      allow create: if isSignedIn()
         && isValidId(reportId)
         && isValidReport(incoming())
         && incoming().authorUid == request.auth.uid
