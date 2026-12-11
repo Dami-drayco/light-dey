@@ -1065,7 +1065,7 @@ export function useLightDeyStore() {
           avgRentNgn: 1000000,
           createdByUid: deviceId,
         },
-        'on'
+        'unknown'
       ),
     [zones, prefs.homeZoneId, deviceId]
   );
