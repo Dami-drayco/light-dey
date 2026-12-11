@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import {
   Building2,
   Compass,
@@ -9,17 +9,34 @@ import {
   WifiOff,
   Zap,
 } from 'lucide-react';
-import { AreaDetailModal } from './components/AreaDetailModal';
-import { BrowseView } from './components/BrowseView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeView } from './components/HomeView';
-import { MapView } from './components/MapView';
-import { OnboardingModal } from './components/OnboardingModal';
-import { ProfileView } from './components/ProfileView';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { RentHelperView } from './components/RentHelperView';
-import { ShareCardModal } from './components/ShareCardModal';
 import { ZonePickerModal } from './components/StatusVisuals';
+
+// Code-split heavy screens/modals so first load stays light on low-end
+// phones and slow networks. HomeView stays eager (first screen).
+const BrowseView = React.lazy(() =>
+  import('./components/BrowseView').then((m) => ({ default: m.BrowseView }))
+);
+const MapView = React.lazy(() =>
+  import('./components/MapView').then((m) => ({ default: m.MapView }))
+);
+const RentHelperView = React.lazy(() =>
+  import('./components/RentHelperView').then((m) => ({ default: m.RentHelperView }))
+);
+const ProfileView = React.lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
+const AreaDetailModal = React.lazy(() =>
+  import('./components/AreaDetailModal').then((m) => ({ default: m.AreaDetailModal }))
+);
+const ShareCardModal = React.lazy(() =>
+  import('./components/ShareCardModal').then((m) => ({ default: m.ShareCardModal }))
+);
+const OnboardingModal = React.lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
 import { useLightDeyStore } from './hooks/useLightDeyStore';
 import { ShareCardVariant } from './lib/shareCardCanvas';
 import { AppTab } from './types/lightdey';
@@ -170,6 +187,13 @@ function LightDeyShell() {
           </div>
         )}
 
+        <Suspense
+          fallback={
+            <div className="py-16 text-center text-sm font-medium text-[#5C5A55]">
+              Loading…
+            </div>
+          }
+        >
         {activeTab === 'home' && (
           <HomeView
             homeZone={store.homeZone}
@@ -242,6 +266,7 @@ function LightDeyShell() {
             onRestoreDemo={store.restoreDemoData}
           />
         )}
+        </Suspense>
       </main>
 
       {/* Mobile Bottom Tab Bar (<= 58px height) */}
@@ -282,6 +307,7 @@ function LightDeyShell() {
         onCreateZone={store.createZoneInLga}
       />
 
+      <Suspense fallback={null}>
       <AreaDetailModal
         zone={detailZone}
         flavour={store.prefs.languageFlavour}
@@ -316,6 +342,7 @@ function LightDeyShell() {
           setOnboardingOpen(false);
         }}
       />
+      </Suspense>
 
       {/* Feedback Toast with 1-tap Post-Report Share Card Action */}
       {store.toast && (
