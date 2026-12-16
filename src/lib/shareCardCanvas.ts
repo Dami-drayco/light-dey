@@ -374,14 +374,14 @@ export async function renderShareCardToDataUrl(
     ctx.fillStyle = '#94A3B8';
     ctx.fillText(`${zone.lgaName.toUpperCase()} · ${zone.stateName.toUpperCase()}`, pad, contentTop);
 
-    ctx.font = isStory ? '800 72px "Plus Jakarta Sans", system-ui, sans-serif' : '800 58px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = isStory ? '800 72px "Plus Jakarta Sans", system-ui, sans-serif' : '800 50px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#FFFFFF';
     const nameLines = wrapTextLines(ctx, zone.name, width - pad * 2, 2);
     nameLines.forEach((line, i) => {
-      ctx.fillText(line, pad, contentTop + 38 + i * (isStory ? 84 : 68));
+      ctx.fillText(line, pad, contentTop + 38 + i * (isStory ? 84 : 60));
     });
 
-    const heroBoxTop = contentTop + (nameLines.length > 1 ? (isStory ? 235 : 196) : (isStory ? 160 : 136));
+    const heroBoxTop = contentTop + (nameLines.length > 1 ? (isStory ? 235 : 178) : (isStory ? 160 : 118));
     const heroBoxHeight = contentBottom - heroBoxTop;
 
     // Main Glowing Hero Card
@@ -449,8 +449,9 @@ export async function renderShareCardToDataUrl(
         );
       }
 
-      // Live Status Strip
-      const statusY = heroBoxTop + (isStory ? 330 : 250);
+      // Live Status Strip (capped above the metrics row, no overlap)
+      const scoreMetricsY = heroBoxTop + heroBoxHeight - (isStory ? 270 : 152);
+      const statusY = Math.min(heroBoxTop + (isStory ? 330 : 250), scoreMetricsY - 52);
       const isLiveOn = zone.live.status === 'on';
       ctx.font = '700 28px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillStyle = isLiveOn ? '#34D399' : zone.live.status === 'off' ? '#F87171' : '#94A3B8';
@@ -463,7 +464,7 @@ export async function renderShareCardToDataUrl(
       ctx.fillText(liveText, innerX, statusY);
 
       // 3-stat metric row at bottom of hero card
-      const metricsY = heroBoxTop + heroBoxHeight - (isStory ? 270 : 152);
+      const metricsY = scoreMetricsY;
       const metrics = [
         { label: 'DAILY AVG', value: `${zone.live.avgHoursPerDay.toFixed(1)} hrs/day` },
         { label: 'NIGHT LIGHT', value: `${zone.live.nightAvailabilityPct}%` },
@@ -502,10 +503,14 @@ export async function renderShareCardToDataUrl(
         heroBoxTop + innerPad + 14
       );
 
-      // Giant Bold Status Headline
-      ctx.font = isStory ? '800 128px "Plus Jakarta Sans", system-ui, sans-serif' : '800 104px "Plus Jakarta Sans", system-ui, sans-serif';
+      // Giant Bold Status Headline (flow layout: every line below is
+      // positioned from the previous one so nothing can overlap, even
+      // when a long area name wraps to two lines and shrinks the hero)
+      const headlineSize = isStory ? 128 : Math.min(104, Math.floor(heroBoxHeight * 0.22));
+      const headlineY = heroBoxTop + innerPad + (isStory ? 96 : 72);
+      ctx.font = `800 ${headlineSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(mainHeadline, innerX, heroBoxTop + innerPad + (isStory ? 96 : 78));
+      ctx.fillText(mainHeadline, innerX, headlineY);
 
       // Duration Line
       const durText = formatShortDuration(
@@ -514,13 +519,13 @@ export async function renderShareCardToDataUrl(
         isOnVariant ? 'on' : 'off',
         nowMs
       );
-      const durY = heroBoxTop + innerPad + (isStory ? 256 : 204);
+      const durY = headlineY + headlineSize + (isStory ? 36 : 22);
       ctx.font = isStory ? '700 44px "JetBrains Mono", monospace' : '700 36px "JetBrains Mono", monospace';
       ctx.fillStyle = theme.pillText;
       ctx.fillText(durText, innerX, durY);
 
       // Freshness + reporters line
-      const subY = durY + (isStory ? 66 : 54);
+      const subY = durY + (isStory ? 62 : 50);
       ctx.font = '500 25px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillStyle = '#CBD5E1';
       const freshnessText = formatFreshness(zone.live.updatedAtMs, zone.live.status, nowMs);
@@ -530,8 +535,12 @@ export async function renderShareCardToDataUrl(
         subY
       );
 
-      // Divider inside hero card
-      const metricsY = heroBoxTop + heroBoxHeight - (isStory ? 275 : 150);
+      // Divider inside hero card — metrics sit below the freshness line
+      // with a guaranteed gap, never on top of it
+      const metricsY = Math.max(
+        subY + (isStory ? 90 : 64),
+        heroBoxTop + heroBoxHeight - (isStory ? 275 : 150)
+      );
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
