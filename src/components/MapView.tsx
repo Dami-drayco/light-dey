@@ -63,9 +63,13 @@ export const MapView: React.FC<MapViewProps> = ({
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 18,
+    // CARTO basemap CDN loads far faster than tile.openstreetmap.org
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+      subdomains: 'abcd',
+      maxZoom: 19,
+      keepBuffer: 4,
+      updateWhenIdle: false,
     }).addTo(map);
 
     const layerGroup = L.layerGroup().addTo(map);
@@ -134,7 +138,7 @@ export const MapView: React.FC<MapViewProps> = ({
         <div>
           <h1 className="text-2xl font-extrabold text-[#141413]">Live Power Map</h1>
           <p className="text-xs text-[#5C5A55] font-mono-num">
-            {counts.on} Light Dey · {counts.off} No Light · {counts.unknown} Unknown
+            {zones.length} area{zones.length === 1 ? '' : 's'} · {counts.on} Light Dey · {counts.off} No Light · {counts.unknown} Unknown
           </p>
         </div>
 
