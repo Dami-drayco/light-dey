@@ -209,15 +209,24 @@ export function useLightDeyStore() {
           const map: Record<string, ZoneRecord> = {};
           zonesSnap.forEach((docSnap) => {
             const d = docSnap.data();
+            // Normalize so Map and Browse counts always agree: derive
+            // state/LGA from the seeded hierarchy when IDs mismatch, and
+            // fall back to the LGA centre when coords are missing/invalid
+            // (otherwise the zone counts on the map but its pin sits at 0,0).
+            const lga = findLgaById(String(d.lgaId || ''));
+            const rawLat = Number(d.centreLat || 0);
+            const rawLng = Number(d.centreLng || 0);
+            const coordsValid =
+              rawLat >= 4 && rawLat <= 14 && rawLng >= 2.5 && rawLng <= 15;
             map[docSnap.id] = {
               id: docSnap.id,
               name: String(d.name || ''),
-              stateId: String(d.stateId || ''),
-              stateName: String(d.stateName || ''),
-              lgaId: String(d.lgaId || ''),
-              lgaName: String(d.lgaName || ''),
-              centreLat: Number(d.centreLat || 0),
-              centreLng: Number(d.centreLng || 0),
+              stateId: lga?.stateId || String(d.stateId || ''),
+              stateName: lga?.stateName || String(d.stateName || ''),
+              lgaId: lga?.id || String(d.lgaId || ''),
+              lgaName: lga?.name || String(d.lgaName || ''),
+              centreLat: coordsValid ? rawLat : lga?.lat ?? 9.082,
+              centreLng: coordsValid ? rawLng : lga?.lng ?? 8.6753,
               gridCell: String(d.gridCell || ''),
               avgRentNgn: Number(d.avgRentNgn || 600000),
               createdByUid: String(d.createdByUid || ''),
