@@ -34,6 +34,13 @@
   font-family: var(--font-sans);
 }
 
+/* Tailwind preflight (img { max-width: 100% }) breaks Leaflet tiles:
+   they shrink/gap and the map looks blank. Leaflet tiles must be raw. */
+.leaflet-container img.leaflet-tile {
+  max-width: none !important;
+  max-height: none !important;
+}
+
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }

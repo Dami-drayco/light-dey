@@ -64,24 +64,74 @@ export const MapView: React.FC<MapViewProps> = ({
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    // CARTO basemap CDN loads far faster than tile.openstreetmap.org
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 19,
-      keepBuffer: 4,
-      updateWhenIdle: false,
-    }).addTo(map);
+    // Keyless tiles only — no API key anywhere. OpenStreetMap primary;
+    // if its tiles fail on the user's network, fall back to CARTO
+    // (also keyless), and vice versa. A single blocked CDN must not
+    // leave a blank grey map.
+    const tileSources = [
+      {
+        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        attribution: '&copy; OpenStreetMap contributors',
+        subdomains: undefined as string | undefined,
+      },
+      {
+        url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+        subdomains: 'abcd',
+      },
+    ];
+    let sourceIndex = 0;
+    let tileErrors = 0;
+    const addTiles = () => {
+      const src = tileSources[sourceIndex];
+      const layer = L.tileLayer(src.url, {
+        attribution: src.attribution,
+        subdomains: src.subdomains ?? 'abc',
+        maxZoom: 19,
+        keepBuffer: 4,
+        updateWhenIdle: false,
+      });
+      layer.on('tileerror', () => {
+        tileErrors += 1;
+        // A few failed tiles can be transient; a run of them means this
+        // CDN is unreachable here — swap to the other keyless source.
+        if (tileErrors >= 6 && sourceIndex < tileSources.length - 1) {
+          sourceIndex += 1;
+          tileErrors = 0;
+          map.removeLayer(layer);
+          addTiles();
+        }
+      });
+      layer.on('tileload', () => {
+        tileErrors = 0;
+      });
+      layer.addTo(map);
+    };
+    addTiles();
+
+    // Container may have been sized after mount (lazy chunk / tab switch):
+    // without this Leaflet can render a blank/grey map.
+    const sizeTimer = window.setTimeout(() => map.invalidateSize(), 150);
 
     const layerGroup = L.layerGroup().addTo(map);
     mapRef.current = map;
     markersLayerRef.current = layerGroup;
 
+    // Open on the actual areas (e.g. Ibadan), not empty Lagos.
+    if (zones.length > 0) {
+      const bounds = L.latLngBounds(zones.map((z) => [z.centreLat, z.centreLng] as [number, number]));
+      if (bounds.isValid()) {
+        map.fitBounds(bounds.pad(0.35), { maxZoom: 13 });
+      }
+    }
+
     return () => {
+      window.clearTimeout(sizeTimer);
       map.remove();
       mapRef.current = null;
       markersLayerRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

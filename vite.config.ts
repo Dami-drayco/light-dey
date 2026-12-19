@@ -79,7 +79,7 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\/\/[abc]\.tile\.openstreetmap\.org\/.*/i,
+              urlPattern: /^https:\/\/(tile\.openstreetmap\.org|[abcd]\.basemaps\.cartocdn\.com)\/.*/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'osm-tiles-cache',
