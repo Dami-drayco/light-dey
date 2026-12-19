@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { ArrowRight, MapPin, PowerOff, Zap } from 'lucide-react';
-import { ReportSource, ZoneWithStatus } from '../types/lightdey';
+import { ReportOptions, ReportSource, ZoneWithStatus } from '../types/lightdey';
 
 interface OnboardingModalProps {
   open: boolean;
   homeZone: ZoneWithStatus;
   onOpenPicker: () => void;
-  onReport: (zoneId: string, status: 'on' | 'off', source?: ReportSource) => Promise<boolean>;
+  onReport: (zoneId: string, status: 'on' | 'off', source?: ReportSource, options?: ReportOptions) => Promise<boolean>;
   onFinish: () => void;
 }
 
@@ -40,7 +40,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               Live electricity tracking across Nigeria
             </h2>
             <p className="text-sm text-[#5C5A55] leading-relaxed">
-              Check if light dey before heading home, track daily hours and fuel spend, and compare real Area Light Scores before renting.
+              Check if light dey before heading home, track daily hours, and compare real Area Light Scores before renting.
             </p>
             <button
               type="button"

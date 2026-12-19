@@ -2,6 +2,7 @@ import {
   FreshnessTier,
   LanguageFlavour,
   LightGrade,
+  OutageDuration,
   PowerReport,
   PowerState,
   ZoneRecord,
@@ -12,6 +13,31 @@ import {
 const LIVE_WINDOW_MS = 3 * 60 * 60 * 1000; // 0-3h: fresh live status
 const AGING_WINDOW_MS = 12 * 60 * 60 * 1000; // 3-12h: decaying confidence, prompt "Light still dey?"
 const DEVICE_RATE_LIMIT_MS = 5 * 60 * 1000; // 5-min anti-spam rate limit per device/zone
+
+export const OUTAGE_DURATION_OPTIONS: {
+  id: OutageDuration;
+  label: string;
+  approxMs: number;
+}[] = [
+  { id: 'just-now', label: 'Just now', approxMs: 0 },
+  { id: 'under-1h', label: 'Under 1 hr', approxMs: 30 * 60 * 1000 },
+  { id: '1-3h', label: '1–3 hrs', approxMs: 2 * 60 * 60 * 1000 },
+  { id: '3-6h', label: '3–6 hrs', approxMs: 4.5 * 60 * 60 * 1000 },
+  { id: '6-12h', label: '6–12 hrs', approxMs: 9 * 60 * 60 * 1000 },
+  { id: '12-24h', label: '12–24 hrs', approxMs: 18 * 60 * 60 * 1000 },
+  { id: '1-3d', label: '1–3 days', approxMs: 2 * 24 * 60 * 60 * 1000 },
+  { id: 'over-3d', label: 'Over 3 days', approxMs: 4 * 24 * 60 * 60 * 1000 },
+];
+
+export function outageDurationMs(duration?: OutageDuration): number {
+  return OUTAGE_DURATION_OPTIONS.find((o) => o.id === duration)?.approxMs ?? 0;
+}
+
+export function outageDurationLabel(duration?: OutageDuration): string | null {
+  if (!duration || duration === 'just-now') return null;
+  const label = OUTAGE_DURATION_OPTIONS.find((o) => o.id === duration)?.label;
+  return label ? `No light for ${label.toLowerCase()}` : null;
+}
 
 /**
  * Snap raw GPS coordinates to ~750m transformer/feeder grid cell so exact addresses are never stored.
@@ -149,9 +175,15 @@ export function evaluateZoneLiveStatus(
       nowMs
     );
 
+    const claimedSince =
+      latestOlder?.status === effectiveStatus ? latestOlder.stateSinceMs : undefined;
     return {
       ...baseStatus,
       status: effectiveStatus,
+      stateSinceMs:
+        claimedSince && claimedSince < (baseStatus.stateSinceMs || effectiveUpdatedAt)
+          ? Math.max(claimedSince, nowMs - 7 * 24 * 60 * 60 * 1000)
+          : baseStatus.stateSinceMs,
       updatedAtMs: effectiveUpdatedAt,
       freshnessTier: tier,
       confidence: tier === 'live' ? baseStatus.confidence : decayedConfidence,
@@ -197,6 +229,19 @@ export function evaluateZoneLiveStatus(
       if (r.status === resolved) stateSinceMs = r.clientTimestamp;
       else break;
     }
+  }
+
+  // A reporter can say light has been out for hours/days: honour the
+  // earliest claimed start among recent reports matching the resolved
+  // state (capped at 7 days so one tap cannot rewrite history).
+  const claimedStarts = recent
+    .filter((r) => r.status === resolved && r.stateSinceMs && r.stateSinceMs < nowMs)
+    .map((r) => r.stateSinceMs as number);
+  if (claimedStarts.length > 0) {
+    stateSinceMs = Math.min(
+      stateSinceMs,
+      Math.max(Math.min(...claimedStarts), nowMs - 7 * 24 * 60 * 60 * 1000)
+    );
   }
 
   // Long confirmed-on periods count fully toward today's uptime & Light Score
@@ -396,9 +441,7 @@ export function formatNaira(amount: number): string {
 
 export function buildRentComparisonInsight(
   zoneA: ZoneWithStatus,
-  zoneB: ZoneWithStatus,
-  fuelPricePerLitre = 1050,
-  litresPerHour = 1.1
+  zoneB: ZoneWithStatus
 ): string {
   const cheaper = zoneA.avgRentNgn <= zoneB.avgRentNgn ? zoneA : zoneB;
   const pricier = cheaper.id === zoneA.id ? zoneB : zoneA;
@@ -410,9 +453,7 @@ export function buildRentComparisonInsight(
   }
 
   if (hoursDiff > 0) {
-    const extraMonthlyFuel = hoursDiff * litresPerHour * fuelPricePerLitre * 30;
-    const extraYearlyFuel = extraMonthlyFuel * 12;
-    return `${cheaper.name} is ${formatNaira(rentSavingsYr)}/yr cheaper in rent, but gets ${hoursDiff.toFixed(1)} fewer hrs/day — roughly ${formatNaira(extraMonthlyFuel)} more fuel/month (${formatNaira(extraYearlyFuel)}/yr).`;
+    return `${cheaper.name} is ${formatNaira(rentSavingsYr)}/yr cheaper in rent, but gets ${hoursDiff.toFixed(1)} fewer hrs/day of light.`;
   }
 
   const bonusHrs = Math.abs(hoursDiff);

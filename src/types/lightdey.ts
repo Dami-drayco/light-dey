@@ -1,6 +1,19 @@
 export type PowerState = 'on' | 'off' | 'unknown';
 export type FreshnessTier = 'live' | 'aging' | 'stale' | 'none';
 export type ReportSource = 'gps' | 'manual' | 'confirm';
+export type OutageDuration =
+  | 'just-now'
+  | 'under-1h'
+  | '1-3h'
+  | '3-6h'
+  | '6-12h'
+  | '12-24h'
+  | '1-3d'
+  | 'over-3d';
+
+export interface ReportOptions {
+  outageDuration?: OutageDuration;
+}
 export type LightGrade = 'A' | 'B' | 'C' | 'D' | 'E';
 export type LanguageFlavour = 'pidgin' | 'english';
 export type AppTab = 'home' | 'browse' | 'map' | 'rent' | 'profile';
@@ -60,6 +73,9 @@ export interface PowerReport {
   authorLabel: string;
   status: 'on' | 'off';
   source: ReportSource;
+  outageDuration?: OutageDuration;
+  /** Claimed start of the current state (for long no-light reports). */
+  stateSinceMs?: number;
   deviceId: string;
   clientTimestamp: number;
   visibility: 'public';

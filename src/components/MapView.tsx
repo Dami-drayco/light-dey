@@ -8,14 +8,14 @@ import {
   getStatusActionCopy,
 } from '../lib/powerEngine';
 import { ShareCardVariant } from '../lib/shareCardCanvas';
-import { LanguageFlavour, ReportSource, ZoneWithStatus } from '../types/lightdey';
-import { PowerStatusBadge } from './StatusVisuals';
+import { LanguageFlavour, ReportOptions, ReportSource, ZoneWithStatus } from '../types/lightdey';
+import { NoLightDurationPicker, PowerStatusBadge } from './StatusVisuals';
 
 interface MapViewProps {
   zones: ZoneWithStatus[];
   flavour: LanguageFlavour;
   onOpenZoneDetail: (zoneId: string) => void;
-  onReport: (zoneId: string, status: 'on' | 'off', source?: ReportSource) => Promise<boolean>;
+  onReport: (zoneId: string, status: 'on' | 'off', source?: ReportSource, options?: ReportOptions) => Promise<boolean>;
   onOpenShareCard: (zoneId: string, variant?: ShareCardVariant) => void;
 }
 
@@ -41,6 +41,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(zones[0]?.id || null);
   const [statusFilter, setStatusFilter] = useState<'all' | 'on' | 'off'>('all');
+  const [showOutagePicker, setShowOutagePicker] = useState(false);
 
   const filteredZones = useMemo(() => {
     if (statusFilter === 'all') return zones;
@@ -314,13 +315,23 @@ export const MapView: React.FC<MapViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onReport(selectedZone.id, 'off', 'manual')}
+                    onClick={() => setShowOutagePicker((v) => !v)}
                     className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#C81E1E] hover:bg-[#A61717] text-white font-semibold text-xs cursor-pointer"
                   >
                     <PowerOff className="w-4 h-4" />
                     <span>No Light</span>
                   </button>
                 </div>
+
+                {showOutagePicker && (
+                  <NoLightDurationPicker
+                    onCancel={() => setShowOutagePicker(false)}
+                    onPick={(outageDuration) => {
+                      setShowOutagePicker(false);
+                      onReport(selectedZone.id, 'off', 'manual', { outageDuration });
+                    }}
+                  />
+                )}
 
                 <div className="flex items-center gap-2">
                   <button

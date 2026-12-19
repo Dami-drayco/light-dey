@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Compass,
@@ -12,10 +12,16 @@ import {
   Zap,
 } from 'lucide-react';
 import { getLgasForState, NIGERIA_STATES } from '../data/nigeriaHierarchy';
-import { findNearestZone, formatLastKnownLabel, getStatusLabel } from '../lib/powerEngine';
+import {
+  findNearestZone,
+  formatLastKnownLabel,
+  getStatusLabel,
+  OUTAGE_DURATION_OPTIONS,
+} from '../lib/powerEngine';
 import {
   FreshnessTier,
   LanguageFlavour,
+  OutageDuration,
   PowerState,
   ZoneStatusRecord,
   ZoneWithStatus,
@@ -270,9 +276,46 @@ interface ZonePickerModalProps {
     name: string;
     avgRentNgn: number;
     initialStatus: 'on' | 'off';
+    outageDuration?: OutageDuration;
     gpsCoords?: { lat: number; lng: number };
   }) => Promise<ZoneWithStatus | null>;
 }
+
+/**
+ * "How long has there been no light?" — shown after tapping No Light so
+ * long outages (hours/days) can be recorded, not just "just went".
+ */
+export const NoLightDurationPicker: React.FC<{
+  onPick: (duration: OutageDuration) => void;
+  onCancel: () => void;
+}> = ({ onPick, onCancel }) => (
+  <div className="rounded-xl bg-[#FEF2F2] border border-[#C81E1E]/30 p-4 space-y-3">
+    <div className="flex items-center justify-between gap-3">
+      <p className="text-sm font-bold text-[#141413]">
+        How long has there been no light?
+      </p>
+      <button
+        type="button"
+        onClick={onCancel}
+        className="text-xs font-semibold text-[#5C5A55] hover:text-[#141413] cursor-pointer shrink-0"
+      >
+        Cancel
+      </button>
+    </div>
+    <div className="flex flex-wrap gap-2">
+      {OUTAGE_DURATION_OPTIONS.map((opt) => (
+        <button
+          key={opt.id}
+          type="button"
+          onClick={() => onPick(opt.id)}
+          className="min-h-[40px] px-3.5 rounded-lg bg-white border border-[#D6D2C9] hover:border-[#C81E1E] hover:text-[#C81E1E] text-sm font-semibold text-[#141413] cursor-pointer"
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  </div>
+);
 
 export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
   open,
@@ -293,6 +336,21 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
   const [newAreaName, setNewAreaName] = useState('');
   const [newAreaRent, setNewAreaRent] = useState('650000');
   const [newAreaPower, setNewAreaPower] = useState<'on' | 'off'>('on');
+  const [newAreaOutage, setNewAreaOutage] = useState<OutageDuration>('just-now');
+
+  // Every time the picker opens, start from the area the user is
+  // currently on (not always Lagos) so switching area is obvious.
+  useEffect(() => {
+    if (!open) return;
+    const current = zones.find((z) => z.id === currentZoneId);
+    if (current) {
+      setSelectedStateId(current.stateId);
+      setSelectedLgaId(current.lgaId);
+    }
+    setSearchText('');
+    setShowCreateForm(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const lgas = useMemo(() => getLgasForState(selectedStateId), [selectedStateId]);
 
@@ -352,6 +410,7 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
       name: newAreaName.trim(),
       avgRentNgn: Number(newAreaRent) || 600000,
       initialStatus: newAreaPower,
+      outageDuration: newAreaPower === 'off' ? newAreaOutage : undefined,
       gpsCoords,
     });
     if (created) {
@@ -367,9 +426,9 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
       <div className="w-full sm:max-w-lg max-h-[90vh] flex flex-col rounded-t-2xl sm:rounded-xl bg-white border border-[#E5E2DC] shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5E2DC]">
           <div>
-            <h2 className="text-lg font-bold text-[#141413]">Choose Your Area</h2>
+            <h2 className="text-lg font-bold text-[#141413]">Switch Area</h2>
             <p className="text-xs text-[#5C5A55]">
-              Snapped to transformer zone — exact addresses are never stored
+              Pick another area to view or report it — you can switch any time
             </p>
           </div>
           <button
@@ -469,7 +528,7 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
                 </button>
               </div>
             ) : (
-              filteredZones.slice(0, 12).map((zone) => {
+              [...filteredZones].sort((a, b) => Number(b.id === currentZoneId) - Number(a.id === currentZoneId)).slice(0, 50).map((zone) => {
                 const isSelected = zone.id === currentZoneId;
                 return (
                   <button
@@ -595,6 +654,24 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
                     </div>
                   </div>
                 </div>
+                {newAreaPower === 'off' && (
+                  <div>
+                    <label className="block text-xs text-[#5C5A55] mb-1">
+                      How long has there been no light?
+                    </label>
+                    <select
+                      value={newAreaOutage}
+                      onChange={(e) => setNewAreaOutage(e.target.value as OutageDuration)}
+                      className="w-full min-h-[42px] px-3 rounded-lg bg-white border border-[#D6D2C9] text-sm text-[#141413]"
+                    >
+                      {OUTAGE_DURATION_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <button
                   type="submit"
                   className="w-full min-h-[42px] rounded-lg bg-[#141413] hover:bg-[#2A2A27] text-white font-semibold text-sm cursor-pointer"

@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, MapPin, Plus, Search } from 'lucide-react';
 import { ALL_LGAS, findStateById, getLgasForState, NIGERIA_STATES } from '../data/nigeriaHierarchy';
-import { formatFreshness, formatNaira } from '../lib/powerEngine';
-import { LanguageFlavour, ZoneWithStatus } from '../types/lightdey';
+import { formatFreshness, formatNaira, OUTAGE_DURATION_OPTIONS } from '../lib/powerEngine';
+import { LanguageFlavour, OutageDuration, ZoneWithStatus } from '../types/lightdey';
 import { PowerStatusBadge } from './StatusVisuals';
 
 interface BrowseViewProps {
@@ -14,6 +14,7 @@ interface BrowseViewProps {
     name: string;
     avgRentNgn: number;
     initialStatus: 'on' | 'off';
+    outageDuration?: OutageDuration;
   }) => Promise<ZoneWithStatus | null>;
 }
 
@@ -31,6 +32,7 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
   const [newName, setNewName] = useState('');
   const [newRent, setNewRent] = useState('500000');
   const [newPower, setNewPower] = useState<'on' | 'off'>('on');
+  const [newOutage, setNewOutage] = useState<OutageDuration>('just-now');
 
   const selectedState = selectedStateId ? findStateById(selectedStateId) : undefined;
   const stateLgas = useMemo(
@@ -88,6 +90,7 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
       name: newName.trim(),
       avgRentNgn: Number(newRent) || 500000,
       initialStatus: newPower,
+      outageDuration: newPower === 'off' ? newOutage : undefined,
     });
     if (created) {
       setAddingInLgaId(null);
@@ -355,6 +358,20 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
                     >
                       No Light Now
                     </button>
+                    {newPower === 'off' && (
+                      <select
+                        aria-label="How long has there been no light?"
+                        value={newOutage}
+                        onChange={(e) => setNewOutage(e.target.value as OutageDuration)}
+                        className="min-h-[42px] px-3 rounded-lg bg-white border border-[#D6D2C9] text-sm text-[#141413]"
+                      >
+                        {OUTAGE_DURATION_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            No light: {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <button
                       type="submit"
                       className="min-h-[42px] px-5 rounded-lg bg-[#141413] hover:bg-[#2A2A27] text-white font-semibold text-sm ml-auto cursor-pointer"

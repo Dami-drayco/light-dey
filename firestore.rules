@@ -78,8 +78,9 @@ service cloud.firestore {
         'todayHoursOn', 'avgHoursPerDay', 'uptimePct', 'nightAvailabilityPct',
         'predictabilityPct', 'outageFrequencyScore', 'lightScore', 'grade',
         'daysHistory', 'totalReports', 'scorePublished', 'lastReporterUid',
-        'visibility', 'updatedAt'
+        'visibility', 'stateSinceMs', 'updatedAt'
       ])
+      && (!('stateSinceMs' in data) || (data.stateSinceMs is number && data.stateSinceMs > 0))
       && isValidId(data.zoneId)
       && data.status in ['on', 'off', 'unknown']
       && data.confidence is number && data.confidence >= 0 && data.confidence <= 100
@@ -109,8 +110,13 @@ service cloud.firestore {
       ])
       && data.keys().hasOnly([
         'zoneId', 'authorUid', 'authorLabel', 'status', 'source',
-        'deviceId', 'clientTimestamp', 'visibility', 'createdAt'
+        'deviceId', 'outageDuration', 'stateSinceMs',
+        'clientTimestamp', 'visibility', 'createdAt'
       ])
+      && (!('outageDuration' in data) || data.outageDuration in [
+        'just-now', 'under-1h', '1-3h', '3-6h', '6-12h', '12-24h', '1-3d', 'over-3d'
+      ])
+      && (!('stateSinceMs' in data) || (data.stateSinceMs is number && data.stateSinceMs > 0))
       && isValidId(data.zoneId)
       && isValidId(data.authorUid)
       && data.authorLabel is string && data.authorLabel.size() >= 1 && data.authorLabel.size() <= 60
@@ -219,7 +225,7 @@ service cloud.firestore {
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'status', 'confidence', 'reporterCount', 'onVotes', 'offVotes',
-            'todayHoursOn', 'totalReports', 'lastReporterUid', 'updatedAt'
+            'todayHoursOn', 'totalReports', 'lastReporterUid', 'stateSinceMs', 'updatedAt'
           ])
         );
       allow delete: if isAdmin() && isValidId(zoneId);

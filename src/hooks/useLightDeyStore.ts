@@ -31,11 +31,15 @@ import {
   createInitialZoneSkeleton,
   evaluateZoneLiveStatus,
   getFreshnessTier,
+  outageDurationLabel,
+  outageDurationMs,
   snapCoordinatesToGrid,
 } from '../lib/powerEngine';
 import {
   FlipAlert,
+  OutageDuration,
   PowerReport,
+  ReportOptions,
   ReportSource,
   SavedComparison,
   UserPreferences,
@@ -259,6 +263,8 @@ export function useLightDeyStore() {
               status: d.status === 'on' ? 'on' : 'off',
               source: (d.source as ReportSource) || 'manual',
               deviceId: String(d.deviceId || ''),
+              outageDuration: d.outageDuration as PowerReport['outageDuration'],
+              stateSinceMs: d.stateSinceMs ? Number(d.stateSinceMs) : undefined,
               clientTimestamp: Number(d.clientTimestamp || d.createdAt?.toMillis?.() || Date.now()),
               visibility: 'public',
               synced: true,
@@ -310,7 +316,7 @@ export function useLightDeyStore() {
             lastReporterUid: String(d.lastReporterUid || ''),
             visibility: 'public',
             updatedAtMs,
-            stateSinceMs: updatedAtMs,
+            stateSinceMs: d.stateSinceMs ? Number(d.stateSinceMs) : updatedAtMs,
             freshnessTier: getFreshnessTier(updatedAtMs, status),
             timeline24h: Array.from({ length: 24 }, (_, idx) =>
               idx === 23 ? status : 'unknown'
@@ -488,6 +494,10 @@ export function useLightDeyStore() {
               todayHoursOn: rs.todayHoursOn,
               totalReports: Math.max(zone.live.totalReports, rs.totalReports),
               updatedAtMs: Math.max(zone.live.updatedAtMs, rs.updatedAtMs),
+              stateSinceMs:
+                rs.status === zone.live.status
+                  ? Math.min(zone.live.stateSinceMs || rs.stateSinceMs, rs.stateSinceMs || zone.live.stateSinceMs)
+                  : rs.stateSinceMs,
             }
           : zone.live;
 
@@ -612,17 +622,27 @@ export function useLightDeyStore() {
         }
 
         const reportRef = doc(db, 'reports', report.id);
-        await setDoc(reportRef, {
+        const reportPayload = {
           zoneId: report.zoneId,
           authorUid: user.uid,
           authorLabel: (prefs.displayAlias || 'Neighbour').slice(0, 60),
           status: report.status,
           source: report.source,
           deviceId: report.deviceId,
+          ...(report.outageDuration ? { outageDuration: report.outageDuration } : {}),
+          ...(report.stateSinceMs ? { stateSinceMs: report.stateSinceMs } : {}),
           clientTimestamp: report.clientTimestamp,
           visibility: 'public',
           createdAt: serverTimestamp(),
-        });
+        };
+        try {
+          await setDoc(reportRef, reportPayload);
+        } catch {
+          // Older deployed Firestore rules reject the new duration
+          // fields; retry without them so the report still syncs.
+          const { outageDuration: _o, stateSinceMs: _s, ...legacyPayload } = reportPayload;
+          await setDoc(reportRef, legacyPayload);
+        }
 
         syncedIds.push(report.id);
       } catch (err) {
@@ -645,12 +665,17 @@ export function useLightDeyStore() {
   }, [isOnline, user, flushQueuedReports]);
 
   const submitReport = useCallback(
-    async (zoneId: string, status: 'on' | 'off', source: ReportSource = 'manual') => {
+    async (
+      zoneId: string,
+      status: 'on' | 'off',
+      source: ReportSource = 'manual',
+      options?: ReportOptions
+    ) => {
       const nowMs = Date.now();
       const gate = canDeviceSubmitReport(zoneId, deviceId, status, localReports, nowMs);
       if (!gate.allowed) {
         showToast(
-          `Already reported recently. You can update again in ${Math.ceil(gate.waitSeconds / 60)} min.`,
+          `Already reported this area recently. Update again in ${Math.ceil(gate.waitSeconds / 60)} min — or switch area to report another place.`,
           'warn'
         );
         return false;
@@ -665,6 +690,11 @@ export function useLightDeyStore() {
         status,
         source,
         deviceId,
+        outageDuration: status === 'off' ? options?.outageDuration : undefined,
+        stateSinceMs:
+          status === 'off' && options?.outageDuration
+            ? nowMs - outageDurationMs(options.outageDuration)
+            : undefined,
         clientTimestamp: nowMs,
         visibility: 'public',
         synced: false,
@@ -727,10 +757,18 @@ export function useLightDeyStore() {
 
           const statusRef = doc(db, 'zone_status', targetZone.id);
           const statusSnap = await getDoc(statusRef);
-          const updatedLive = evaluateZoneLiveStatus(targetZone.live, [newReport, ...allReports], nowMs);
+          const updatedLive = evaluateZoneLiveStatus(
+            targetZone.live,
+            [newReport, ...allReports.filter((r) => r.zoneId === zoneId)],
+            nowMs
+          );
 
-          if (!statusSnap.exists()) {
-            await setDoc(statusRef, {
+          const writeStatus = async (withStateSince: boolean) => {
+            const stateSince = withStateSince
+              ? { stateSinceMs: updatedLive.stateSinceMs }
+              : {};
+            if (!statusSnap.exists()) {
+              await setDoc(statusRef, {
               zoneId: targetZone.id,
               status: updatedLive.status,
               confidence: updatedLive.confidence,
@@ -750,33 +788,53 @@ export function useLightDeyStore() {
               scorePublished: updatedLive.scorePublished,
               lastReporterUid: user.uid,
               visibility: 'public',
+              ...stateSince,
               updatedAt: serverTimestamp(),
-            });
-          } else {
-            await updateDoc(statusRef, {
-              status: updatedLive.status,
-              confidence: updatedLive.confidence,
-              reporterCount: updatedLive.reporterCount,
-              onVotes: updatedLive.onVotes,
-              offVotes: updatedLive.offVotes,
-              todayHoursOn: updatedLive.todayHoursOn,
-              totalReports: updatedLive.totalReports + 1,
-              lastReporterUid: user.uid,
-              updatedAt: serverTimestamp(),
-            });
+              });
+            } else {
+              await updateDoc(statusRef, {
+                status: updatedLive.status,
+                confidence: updatedLive.confidence,
+                reporterCount: updatedLive.reporterCount,
+                onVotes: updatedLive.onVotes,
+                offVotes: updatedLive.offVotes,
+                todayHoursOn: updatedLive.todayHoursOn,
+                totalReports: updatedLive.totalReports + 1,
+                lastReporterUid: user.uid,
+                ...stateSince,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          };
+          try {
+            await writeStatus(true);
+          } catch {
+            // Older deployed rules reject stateSinceMs; retry without it.
+            await writeStatus(false);
           }
 
-          await setDoc(doc(db, 'reports', reportId), {
+          const reportPayload = {
             zoneId,
             authorUid: user.uid,
             authorLabel: (prefs.displayAlias || 'Neighbour').slice(0, 60),
             status,
             source,
             deviceId,
+            ...(newReport.outageDuration
+              ? { outageDuration: newReport.outageDuration }
+              : {}),
+            ...(newReport.stateSinceMs ? { stateSinceMs: newReport.stateSinceMs } : {}),
             clientTimestamp: nowMs,
             visibility: 'public',
             createdAt: serverTimestamp(),
-          });
+          };
+          try {
+            await setDoc(doc(db, 'reports', reportId), reportPayload);
+          } catch {
+            const { outageDuration: _o, stateSinceMs: _s, ...legacyPayload } =
+              reportPayload;
+            await setDoc(doc(db, 'reports', reportId), legacyPayload);
+          }
 
           setLocalReports((prev) =>
             prev.map((r) => (r.id === reportId ? { ...r, synced: true } : r))
@@ -786,7 +844,7 @@ export function useLightDeyStore() {
               ? 'Confirmed! Freshness updated live across community.'
               : status === 'on'
               ? 'Reported: Light Dey! Live across community.'
-              : 'Reported: No Light! Live across community.',
+              : `Reported: ${outageDurationLabel(newReport.outageDuration) || 'No Light'}! Live across community. Switch area to report another place.`, 
             'success',
             { zoneId, variant: status === 'on' ? 'light-dey' : 'no-light' }
           );
@@ -801,7 +859,7 @@ export function useLightDeyStore() {
             ? 'Confirmed! Freshness updated on your device (no login needed).'
             : status === 'on'
             ? 'Reported: Light Dey! Updated on your device (no login needed).'
-            : 'Reported: No Light! Updated on your device (no login needed).',
+            : `Reported: ${outageDurationLabel(newReport.outageDuration) || 'No Light'}! Switch area to report another place.`, 
           'success',
           { zoneId, variant: status === 'on' ? 'light-dey' : 'no-light' }
         );
@@ -818,6 +876,7 @@ export function useLightDeyStore() {
       name: string;
       avgRentNgn: number;
       initialStatus: 'on' | 'off';
+      outageDuration?: OutageDuration;
       gpsCoords?: { lat: number; lng: number };
     }): Promise<ZoneWithStatus | null> => {
       const lga = findLgaById(params.lgaId);
@@ -850,7 +909,9 @@ export function useLightDeyStore() {
       );
 
       setCustomZones((prev) => [newZone, ...prev.filter((z) => z.id !== newZone.id)]);
-      await submitReport(newZone.id, params.initialStatus, params.gpsCoords ? 'gps' : 'manual');
+      await submitReport(newZone.id, params.initialStatus, params.gpsCoords ? 'gps' : 'manual', {
+        outageDuration: params.outageDuration,
+      });
       showToast(`Added ${cleanName} (${lga.name}, ${lga.stateName})`, 'success');
       return newZone;
     },
@@ -895,6 +956,12 @@ export function useLightDeyStore() {
 
   const setHomeZone = useCallback(
     async (zoneId: string) => {
+      // Cache the chosen area locally so switching always sticks, even
+      // if it falls outside the 100-zone remote load limit.
+      const chosen = zones.find((z) => z.id === zoneId);
+      if (chosen) {
+        setCustomZones((prev) => [chosen, ...prev.filter((z) => z.id !== zoneId)]);
+      }
       setPrefs((prev) => ({ ...prev, homeZoneId: zoneId }));
       if (user && user.emailVerified && isOnline) {
         try {
@@ -906,9 +973,12 @@ export function useLightDeyStore() {
           // Ignore non-fatal profile sync error
         }
       }
-      showToast('Home area updated', 'success');
+      showToast(
+        chosen ? `Now reporting for ${chosen.name}` : 'Home area updated',
+        'success'
+      );
     },
-    [user, isOnline, showToast]
+    [user, isOnline, showToast, zones]
   );
 
   const updateSettings = useCallback(

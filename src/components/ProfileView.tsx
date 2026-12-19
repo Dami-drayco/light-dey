@@ -10,7 +10,7 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
-import { formatFreshness } from '../lib/powerEngine';
+import { formatFreshness, outageDurationLabel } from '../lib/powerEngine';
 import {
   FlipAlert,
   PowerReport,
@@ -373,7 +373,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           r.status === 'on' ? 'text-[#0F7A4D]' : 'text-[#C81E1E]'
                         }`}
                       >
-                        {r.status === 'on' ? 'Light Dey' : 'No Light'}
+                        {r.status === 'on' ? 'Light Dey' : outageDurationLabel(r.outageDuration) || 'No Light'}
                       </span>
                     </div>
                   );

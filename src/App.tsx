@@ -306,7 +306,10 @@ function LightDeyShell() {
         onClose={() => setPickerOpen(false)}
         zones={store.zones}
         currentZoneId={store.homeZone.id}
-        onSelectZone={store.setHomeZone}
+        onSelectZone={(zoneId) => {
+          store.setHomeZone(zoneId);
+          setActiveTab('home');
+        }}
         onCreateZone={store.createZoneInLga}
       />
 

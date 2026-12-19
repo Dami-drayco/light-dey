@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Award,
   Bell,
@@ -18,9 +18,10 @@ import {
   getStatusActionCopy,
 } from '../lib/powerEngine';
 import { ShareCardVariant } from '../lib/shareCardCanvas';
-import { LanguageFlavour, ReportSource, ZoneWithStatus } from '../types/lightdey';
+import { LanguageFlavour, ReportOptions, ReportSource, ZoneWithStatus } from '../types/lightdey';
 import {
   LightScoreCard,
+  NoLightDurationPicker,
   PowerStatusBadge,
   Timeline24hBar,
   WeeklyHoursChart,
@@ -32,7 +33,7 @@ interface AreaDetailModalProps {
   isFollowed: boolean;
   isHome: boolean;
   onClose: () => void;
-  onReport: (zoneId: string, status: 'on' | 'off', source?: ReportSource) => Promise<boolean>;
+  onReport: (zoneId: string, status: 'on' | 'off', source?: ReportSource, options?: ReportOptions) => Promise<boolean>;
   onToggleFollow: (zoneId: string) => void;
   onSetHome: (zoneId: string) => void;
   onFlagZone: (zoneId: string) => void;
@@ -51,6 +52,7 @@ export const AreaDetailModal: React.FC<AreaDetailModalProps> = ({
   onFlagZone,
   onOpenShareCard,
 }) => {
+  const [showOutagePicker, setShowOutagePicker] = useState(false);
   if (!zone) return null;
   const copy = getStatusActionCopy(flavour);
   const durationLine = formatStateDuration(zone.live.status, zone.live.stateSinceMs, flavour);
@@ -144,13 +146,23 @@ export const AreaDetailModal: React.FC<AreaDetailModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onReport(zone.id, 'off', 'manual')}
+                onClick={() => setShowOutagePicker((v) => !v)}
                 className="min-h-[50px] px-4 rounded-lg bg-[#C81E1E] hover:bg-[#A61717] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 <PowerOff className="w-4 h-4" />
                 <span>{copy.offBtn}</span>
               </button>
             </div>
+
+            {showOutagePicker && (
+              <NoLightDurationPicker
+                onCancel={() => setShowOutagePicker(false)}
+                onPick={(outageDuration) => {
+                  setShowOutagePicker(false);
+                  onReport(zone.id, 'off', 'manual', { outageDuration });
+                }}
+              />
+            )}
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {zone.live.status !== 'unknown' && !isAgingOrStale && (

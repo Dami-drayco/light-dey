@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowRight,
   Building2,
@@ -17,10 +17,10 @@ import {
   getStatusActionCopy,
 } from '../lib/powerEngine';
 import { ShareCardVariant } from '../lib/shareCardCanvas';
-import { AppTab, LanguageFlavour, ReportSource, ZoneWithStatus } from '../types/lightdey';
-import { FuelSolarCalculators } from './FuelSolarCalculators';
+import { AppTab, LanguageFlavour, ReportOptions, ReportSource, ZoneWithStatus } from '../types/lightdey';
 import {
   LightScoreCard,
+  NoLightDurationPicker,
   PowerStatusBadge,
   Timeline24hBar,
   WeeklyHoursChart,
@@ -31,7 +31,7 @@ interface HomeViewProps {
   zones: ZoneWithStatus[];
   flavour: LanguageFlavour;
   pendingQueueCount: number;
-  onReport: (zoneId: string, status: 'on' | 'off', source?: ReportSource) => Promise<boolean>;
+  onReport: (zoneId: string, status: 'on' | 'off', source?: ReportSource, options?: ReportOptions) => Promise<boolean>;
   onOpenPicker: () => void;
   onNavigateTab: (tab: AppTab) => void;
   onOpenZoneDetail: (zoneId: string) => void;
@@ -66,6 +66,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       : homeZone.live.status === 'off'
       ? 'border-t-4 border-t-[#C81E1E]'
       : 'border-t-4 border-t-[#D6D2C9]';
+
+  const [showOutagePicker, setShowOutagePicker] = useState(false);
 
   const handleShare = () => {
     onOpenShareCard(homeZone.id, homeZone.live.status === 'off' ? 'no-light' : 'light-dey');
@@ -187,7 +189,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => onReport(homeZone.id, 'off', 'manual')}
+                onClick={() => setShowOutagePicker((v) => !v)}
                 className="min-h-[64px] px-4 py-3 rounded-xl bg-[#C81E1E] hover:bg-[#A61717] active:translate-y-px text-white font-bold text-left transition-all flex items-center justify-between gap-2 cursor-pointer"
               >
                 <div>
@@ -197,6 +199,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <PowerOff className="w-5 h-5 shrink-0" />
               </button>
             </div>
+
+            {showOutagePicker && (
+              <NoLightDurationPicker
+                onCancel={() => setShowOutagePicker(false)}
+                onPick={(outageDuration) => {
+                  setShowOutagePicker(false);
+                  onReport(homeZone.id, 'off', 'manual', { outageDuration });
+                }}
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenPicker}
+              className="w-full min-h-[46px] px-4 rounded-lg border border-[#D6D2C9] bg-[#FAF9F6] hover:border-[#141413] text-sm font-semibold text-[#141413] inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <MapPin className="w-4 h-4 text-[#0F7A4D]" />
+              <span>Report another area</span>
+            </button>
 
             {!isUnknown && (
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -337,11 +358,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </aside>
       </div>
 
-      {/* Fuel & Solar Payback Calculators */}
-      <FuelSolarCalculators
-        areaName={homeZone.name}
-        avgHoursPerDay={homeZone.live.avgHoursPerDay}
-      />
     </div>
   );
 };
