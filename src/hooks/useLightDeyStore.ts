@@ -52,6 +52,10 @@ import { useOnlineStatus } from './useOnlineStatus';
 const STORAGE_KEYS = {
   DEVICE_ID: 'lightdey_device_id_v1',
   PREFS: 'lightdey_user_prefs_v1',
+  // Dedicated key for the explicitly chosen reporting area. Written
+  // synchronously on switch and never overwritten by profile sync, so
+  // "Report another area" cannot snap back to the previous area.
+  HOME_ZONE: 'lightdey_home_zone_id_v1',
   CUSTOM_ZONES: 'lightdey_custom_zones_v1',
   LOCAL_REPORTS: 'lightdey_local_reports_v1',
   ALERTS: 'lightdey_flip_alerts_v1',
@@ -119,10 +123,19 @@ export function useLightDeyStore() {
   const [user, setUser] = useState<User | null>(null);
   const [firestoreReachable, setFirestoreReachable] = useState(true);
 
-  const [prefs, setPrefs] = useState<UserPreferences>(() => ({
-    ...DEFAULT_PREFS,
-    ...readStorage<Partial<UserPreferences>>(STORAGE_KEYS.PREFS, DEFAULT_PREFS),
-  }));
+  const [prefs, setPrefs] = useState<UserPreferences>(() => {
+    const stored = {
+      ...DEFAULT_PREFS,
+      ...readStorage<Partial<UserPreferences>>(STORAGE_KEYS.PREFS, DEFAULT_PREFS),
+    };
+    try {
+      const explicitHome = localStorage.getItem(STORAGE_KEYS.HOME_ZONE);
+      if (explicitHome) stored.homeZoneId = explicitHome;
+    } catch {
+      // storage unavailable; fall back to prefs
+    }
+    return stored;
+  });
   const [customZones, setCustomZones] = useState<ZoneWithStatus[]>(() =>
     readStorage<ZoneWithStatus[]>(STORAGE_KEYS.CUSTOM_ZONES, [])
   );
@@ -363,9 +376,24 @@ export function useLightDeyStore() {
           });
         } else {
           const data = snap.data();
+          // An explicit local area choice always wins over the stored
+          // profile home — otherwise switching area snaps back to the
+          // old area (e.g. Legit) on reload/login. Push local up instead.
+          let explicitHome: string | null = null;
+          try {
+            explicitHome = localStorage.getItem(STORAGE_KEYS.HOME_ZONE);
+          } catch {
+            explicitHome = null;
+          }
+          if (explicitHome && data.homeZoneId !== explicitHome) {
+            updateDoc(userRef, {
+              homeZoneId: explicitHome,
+              updatedAt: serverTimestamp(),
+            }).catch(() => {});
+          }
           setPrefs((prev) => ({
             ...prev,
-            homeZoneId: data.homeZoneId || prev.homeZoneId,
+            homeZoneId: explicitHome || data.homeZoneId || prev.homeZoneId,
             displayAlias: data.displayAlias || prev.displayAlias,
             streak: Math.max(prev.streak, Number(data.streak || 0)),
             totalReports: Math.max(prev.totalReports, Number(data.totalReports || 0)),
@@ -955,12 +983,21 @@ export function useLightDeyStore() {
   );
 
   const setHomeZone = useCallback(
-    async (zoneId: string) => {
+    async (zoneId: string, knownZone?: ZoneWithStatus) => {
       // Cache the chosen area locally so switching always sticks, even
-      // if it falls outside the 100-zone remote load limit.
-      const chosen = zones.find((z) => z.id === zoneId);
+      // if it falls outside the 100-zone remote load limit. knownZone
+      // covers a just-created area that is not in `zones` yet (stale
+      // closure) — without it the new area was never cached and home
+      // fell back to the previous area.
+      const chosen = knownZone || zones.find((z) => z.id === zoneId);
       if (chosen) {
         setCustomZones((prev) => [chosen, ...prev.filter((z) => z.id !== zoneId)]);
+      }
+      // Persist synchronously, before any async profile sync can race it.
+      try {
+        localStorage.setItem(STORAGE_KEYS.HOME_ZONE, zoneId);
+      } catch {
+        // prefs effect below is the fallback
       }
       setPrefs((prev) => ({ ...prev, homeZoneId: zoneId }));
       if (user && user.emailVerified && isOnline) {
@@ -1126,11 +1163,20 @@ export function useLightDeyStore() {
     [user, isOnline]
   );
 
-  const homeZone = useMemo(
-    () =>
-      zones.find((z) => z.id === prefs.homeZoneId) ||
-      zones[0] ||
-      createInitialZoneSkeleton(
+  const homeZone = useMemo(() => {
+    const chosen = zones.find((z) => z.id === prefs.homeZoneId);
+    if (chosen) return chosen;
+    // Only fall back to the first area when the user never explicitly
+    // chose one. With an explicit choice that has not loaded yet, show
+    // the placeholder instead of silently snapping back to another area.
+    let hasExplicitHome = false;
+    try {
+      hasExplicitHome = Boolean(localStorage.getItem(STORAGE_KEYS.HOME_ZONE));
+    } catch {
+      hasExplicitHome = false;
+    }
+    if (!hasExplicitHome && zones[0]) return zones[0];
+    return createInitialZoneSkeleton(
         {
           id: 'lagos-yaba-placeholder',
           name: 'Select or add your area',
@@ -1145,9 +1191,8 @@ export function useLightDeyStore() {
           createdByUid: deviceId,
         },
         'unknown'
-      ),
-    [zones, prefs.homeZoneId, deviceId]
-  );
+      );
+  }, [zones, prefs.homeZoneId, deviceId]);
 
   const pendingQueueCount = useMemo(
     () => localReports.filter((r) => !r.synced).length,

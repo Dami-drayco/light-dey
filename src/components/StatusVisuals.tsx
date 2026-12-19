@@ -271,7 +271,7 @@ interface ZonePickerModalProps {
   onClose: () => void;
   zones: ZoneWithStatus[];
   currentZoneId: string;
-  onSelectZone: (zoneId: string) => void;
+  onSelectZone: (zoneId: string, zone?: ZoneWithStatus) => void;
   onCreateZone: (params: {
     lgaId: string;
     name: string;
@@ -436,7 +436,7 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
       gpsCoords,
     });
     if (created) {
-      onSelectZone(created.id);
+      onSelectZone(created.id, created);
       setNewAreaName('');
       setShowCreateForm(false);
       onClose();
