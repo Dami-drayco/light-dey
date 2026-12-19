@@ -68,11 +68,19 @@ export function distanceKm(lat1: number, lng1: number, lat2: number, lng2: numbe
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+/**
+ * GPS may only auto-select an existing area when the user is actually in
+ * it: roughly one ~750m grid cell. Anything farther (e.g. 1.6 km away)
+ * is a different place and must become/select its own area instead of
+ * snapping to the nearest existing zone.
+ */
+export const GPS_ZONE_SNAP_RADIUS_KM = 0.8;
+
 export function findNearestZone(
   lat: number,
   lng: number,
   zones: ZoneWithStatus[],
-  maxKm = 4.5
+  maxKm = GPS_ZONE_SNAP_RADIUS_KM
 ): { zone: ZoneWithStatus; distanceKm: number } | null {
   let best: { zone: ZoneWithStatus; distanceKm: number } | null = null;
   for (const zone of zones) {

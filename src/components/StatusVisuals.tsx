@@ -16,6 +16,7 @@ import {
   findNearestZone,
   formatLastKnownLabel,
   getStatusLabel,
+  GPS_ZONE_SNAP_RADIUS_KM,
   OUTAGE_DURATION_OPTIONS,
 } from '../lib/powerEngine';
 import {
@@ -331,6 +332,9 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsStatusText, setGpsStatusText] = useState<string | null>(null);
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | undefined>(undefined);
+  // Nearest existing area when GPS lands outside it — offered as an
+  // explicit choice, never auto-selected from kilometres away.
+  const [gpsFarZone, setGpsFarZone] = useState<{ zone: ZoneWithStatus; distanceKm: number } | null>(null);
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newAreaName, setNewAreaName] = useState('');
@@ -349,6 +353,9 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
     }
     setSearchText('');
     setShowCreateForm(false);
+    setGpsCoords(undefined);
+    setGpsStatusText(null);
+    setGpsFarZone(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -383,13 +390,28 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
         setGpsLoading(false);
         const { latitude, longitude } = pos.coords;
         setGpsCoords({ lat: latitude, lng: longitude });
-        const nearest = findNearestZone(latitude, longitude, zones, 8);
-        if (nearest) {
+        // Look wider only to tell the user what is nearby and to prefill
+        // State/LGA. Auto-select ONLY within one grid cell (~0.8 km):
+        // 1.6 km from an existing area is a different place, so it must
+        // not snap to that area.
+        const nearest = findNearestZone(latitude, longitude, zones, 25);
+        if (nearest && nearest.distanceKm <= GPS_ZONE_SNAP_RADIUS_KM) {
+          setGpsFarZone(null);
           onSelectZone(nearest.zone.id);
-          setGpsStatusText(`Snapped to ${nearest.zone.name} (~${nearest.distanceKm.toFixed(1)} km away)`);
+          setGpsStatusText(`You are in ${nearest.zone.name} (~${nearest.distanceKm.toFixed(1)} km away)`);
           onClose();
         } else {
-          setGpsStatusText('Location snapped to grid. Pick your LGA below to name this area.');
+          if (nearest) {
+            setSelectedStateId(nearest.zone.stateId);
+            setSelectedLgaId(nearest.zone.lgaId);
+            setGpsFarZone(nearest);
+            setGpsStatusText(
+              `GPS found you ~${nearest.distanceKm.toFixed(1)} km from ${nearest.zone.name} — that is a different area, so we did not select it. Name your own area below to report from where you are (check State/LGA first).`
+            );
+          } else {
+            setGpsFarZone(null);
+            setGpsStatusText('GPS found you, but no area exists near here yet. Pick your State and LGA below, then name this area.');
+          }
           setShowCreateForm(true);
         }
       },
@@ -397,7 +419,7 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
         setGpsLoading(false);
         setGpsStatusText('Could not get GPS signal. Select your State and LGA manually.');
       },
-      { enableHighAccuracy: false, timeout: 7000 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
     );
   };
 
@@ -453,11 +475,24 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
             ) : (
               <Compass className="w-4 h-4" />
             )}
-            <span>{gpsLoading ? 'Detecting snapped zone…' : 'Use GPS to detect my area'}</span>
+            <span>{gpsLoading ? 'Detecting your location…' : 'Use GPS to detect my area'}</span>
           </button>
 
           {gpsStatusText && (
             <p className="text-xs text-[#9A5B00] font-medium">{gpsStatusText}</p>
+          )}
+
+          {gpsFarZone && (
+            <button
+              type="button"
+              onClick={() => {
+                onSelectZone(gpsFarZone.zone.id);
+                onClose();
+              }}
+              className="w-full min-h-[42px] rounded-lg border border-[#D6D2C9] text-sm font-medium text-[#141413] hover:bg-[#FAF9F6] cursor-pointer"
+            >
+              No, I am reporting for {gpsFarZone.zone.name} anyway
+            </button>
           )}
 
           <div className="relative">
@@ -600,6 +635,11 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
                     Cancel
                   </button>
                 </div>
+                {gpsCoords && (
+                  <p className="text-xs text-[#0F7A4D] font-medium">
+                    📍 This new area will be pinned to your GPS location, not to any existing area.
+                  </p>
+                )}
                 <input
                   type="text"
                   required
