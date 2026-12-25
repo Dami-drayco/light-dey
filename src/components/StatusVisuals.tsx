@@ -13,6 +13,10 @@ import {
 } from 'lucide-react';
 import { getLgasForState, NIGERIA_STATES } from '../data/nigeriaHierarchy';
 import {
+  reverseGeocodeCoords,
+  ReverseGeocodeMatch,
+} from '../lib/reverseGeocode';
+import {
   findNearestZone,
   formatLastKnownLabel,
   getStatusLabel,
@@ -271,6 +275,17 @@ interface ZonePickerModalProps {
   onClose: () => void;
   zones: ZoneWithStatus[];
   currentZoneId: string;
+  /** True only when the user already saved a home area — then preselect
+   *  its State/LGA. Otherwise never imply the default/first area's
+   *  State/LGA (e.g. Oyo/Ibadan North) belongs to this user. */
+  hasSavedHome?: boolean;
+  /** GPS result handed over from the location gate: coords + detected
+   *  State/LGA to pre-fill the create-area form. */
+  initialGps?: {
+    lat: number;
+    lng: number;
+    match: ReverseGeocodeMatch | null;
+  } | null;
   onSelectZone: (zoneId: string, zone?: ZoneWithStatus) => void;
   onCreateZone: (params: {
     lgaId: string;
@@ -323,10 +338,12 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
   onClose,
   zones,
   currentZoneId,
+  hasSavedHome,
+  initialGps,
   onSelectZone,
   onCreateZone,
 }) => {
-  const [selectedStateId, setSelectedStateId] = useState('lagos');
+  const [selectedStateId, setSelectedStateId] = useState('');
   const [selectedLgaId, setSelectedLgaId] = useState('');
   const [searchText, setSearchText] = useState('');
   const [gpsLoading, setGpsLoading] = useState(false);
@@ -342,22 +359,55 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
   const [newAreaPower, setNewAreaPower] = useState<'on' | 'off'>('on');
   const [newAreaOutage, setNewAreaOutage] = useState<OutageDuration>('just-now');
 
-  // Every time the picker opens, start from the area the user is
-  // currently on (not always Lagos) so switching area is obvious.
+  // Every time the picker opens: GPS handover wins, then a saved home
+  // area. A user with neither gets empty State/LGA placeholders — never
+  // a silent default to the first area's LGA.
   useEffect(() => {
     if (!open) return;
-    const current = zones.find((z) => z.id === currentZoneId);
-    if (current) {
-      setSelectedStateId(current.stateId);
-      setSelectedLgaId(current.lgaId);
-    }
     setSearchText('');
+    setGpsFarZone(null);
+    if (initialGps) {
+      setGpsCoords({ lat: initialGps.lat, lng: initialGps.lng });
+      setShowCreateForm(true);
+      if (initialGps.match) {
+        setSelectedStateId(initialGps.match.stateId);
+        setSelectedLgaId(initialGps.match.lgaId || '');
+        setGpsStatusText(
+          initialGps.match.lgaId
+            ? `GPS found you in ${initialGps.match.detectedLabel}. No area exists there yet — name your area below to create it.`
+            : `GPS found you in ${initialGps.match.stateName}. Pick your LGA below, then name your area.`
+        );
+      } else {
+        setSelectedStateId('');
+        setSelectedLgaId('');
+        setGpsStatusText(
+          'GPS found you, but no area exists near here yet. Pick your State and LGA below, then name this area.'
+        );
+      }
+      return;
+    }
     setShowCreateForm(false);
     setGpsCoords(undefined);
     setGpsStatusText(null);
-    setGpsFarZone(null);
+    const current = hasSavedHome
+      ? zones.find((z) => z.id === currentZoneId)
+      : undefined;
+    setSelectedStateId(current?.stateId || '');
+    setSelectedLgaId(current?.lgaId || '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Keep the create form (and its submit button) in view on small
+  // phones when it opens below the area list.
+  useEffect(() => {
+    if (!open || !showCreateForm) return;
+    const t = window.setTimeout(() => {
+      document
+        .getElementById('lightdey-create-area-form')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [open, showCreateForm]);
 
   const lgas = useMemo(() => getLgasForState(selectedStateId), [selectedStateId]);
 
@@ -372,7 +422,8 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
         );
       }
       if (selectedLgaId) return z.lgaId === selectedLgaId;
-      return z.stateId === selectedStateId;
+      if (selectedStateId) return z.stateId === selectedStateId;
+      return true;
     });
   }, [zones, searchText, selectedStateId, selectedLgaId]);
 
@@ -386,8 +437,7 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
     setGpsLoading(true);
     setGpsStatusText(null);
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGpsLoading(false);
+      async (pos) => {
         const { latitude, longitude } = pos.coords;
         setGpsCoords({ lat: latitude, lng: longitude });
         // Look wider only to tell the user what is nearby and to prefill
@@ -396,24 +446,40 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
         // not snap to that area.
         const nearest = findNearestZone(latitude, longitude, zones, 25);
         if (nearest && nearest.distanceKm <= GPS_ZONE_SNAP_RADIUS_KM) {
+          setGpsLoading(false);
           setGpsFarZone(null);
           onSelectZone(nearest.zone.id);
           setGpsStatusText(`You are in ${nearest.zone.name} (~${nearest.distanceKm.toFixed(1)} km away)`);
           onClose();
-        } else {
-          if (nearest) {
-            setSelectedStateId(nearest.zone.stateId);
-            setSelectedLgaId(nearest.zone.lgaId);
-            setGpsFarZone(nearest);
-            setGpsStatusText(
-              `GPS found you ~${nearest.distanceKm.toFixed(1)} km from ${nearest.zone.name} — that is a different area, so we did not select it. Name your own area below to report from where you are (check State/LGA first).`
-            );
-          } else {
-            setGpsFarZone(null);
-            setGpsStatusText('GPS found you, but no area exists near here yet. Pick your State and LGA below, then name this area.');
-          }
-          setShowCreateForm(true);
+          return;
         }
+        // No existing area here: reverse-geocode the exact coords to
+        // State/LGA (single Nominatim request for this explicit tap)
+        // and pre-fill the dropdowns from where the user actually is.
+        setGpsStatusText('GPS found you. Detecting your State and LGA…');
+        const match = await reverseGeocodeCoords(latitude, longitude);
+        setGpsLoading(false);
+        setGpsFarZone(nearest || null);
+        if (match) {
+          setSelectedStateId(match.stateId);
+          setSelectedLgaId(match.lgaId || '');
+          setGpsStatusText(
+            match.lgaId
+              ? `GPS found you in ${match.detectedLabel}. No area exists there yet — name your area below to create it.`
+              : `GPS found you in ${match.stateName}. Pick your LGA below, then name your area.`
+          );
+        } else if (nearest) {
+          setSelectedStateId('');
+          setSelectedLgaId('');
+          setGpsStatusText(
+            `GPS found you ~${nearest.distanceKm.toFixed(1)} km from ${nearest.zone.name} — a different area, so we did not select it. Pick your State and LGA below, then name your area.`
+          );
+        } else {
+          setSelectedStateId('');
+          setSelectedLgaId('');
+          setGpsStatusText('GPS found you, but no area exists near here yet. Pick your State and LGA below, then name this area.');
+        }
+        setShowCreateForm(true);
       },
       () => {
         setGpsLoading(false);
@@ -425,7 +491,7 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetLgaId = selectedLgaId || lgas[0]?.id;
+    const targetLgaId = selectedLgaId;
     if (!targetLgaId || newAreaName.trim().length < 2) return;
     const created = await onCreateZone({
       lgaId: targetLgaId,
@@ -445,7 +511,7 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg max-h-[90vh] flex flex-col rounded-t-2xl sm:rounded-xl bg-white border border-[#E5E2DC] shadow-2xl overflow-hidden">
+      <div className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-2xl sm:rounded-xl bg-white border border-[#E5E2DC] shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5E2DC]">
           <div>
             <h2 className="text-lg font-bold text-[#141413]">Switch Area</h2>
@@ -520,6 +586,7 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
                   }}
                   className="w-full min-h-[42px] px-3 rounded-lg bg-[#FAF9F6] border border-[#D6D2C9] text-sm text-[#141413]"
                 >
+                  <option value="">Select your state</option>
                   {NIGERIA_STATES.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
@@ -529,14 +596,17 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#5C5A55] mb-1">
-                  LGA ({lgas.length})
+                  LGA{selectedStateId ? ` (${lgas.length})` : ''}
                 </label>
                 <select
                   value={selectedLgaId}
+                  disabled={!selectedStateId}
                   onChange={(e) => setSelectedLgaId(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-lg bg-[#FAF9F6] border border-[#D6D2C9] text-sm text-[#141413]"
+                  className="w-full min-h-[42px] px-3 rounded-lg bg-[#FAF9F6] border border-[#D6D2C9] text-sm text-[#141413] disabled:opacity-60"
                 >
-                  <option value="">All LGAs in state</option>
+                  <option value="">
+                    {selectedStateId ? 'Select your LGA' : 'Pick state first'}
+                  </option>
                   {lgas.map((l) => (
                     <option key={l.id} value={l.id}>
                       {l.name}
@@ -620,12 +690,15 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
               </button>
             ) : (
               <form
+                id="lightdey-create-area-form"
                 onSubmit={handleCreateSubmit}
                 className="rounded-lg bg-[#FAF9F6] border border-[#E5E2DC] p-4 space-y-3"
               >
                 <div className="flex items-center justify-between">
                   <h4 className="text-sm font-bold text-[#141413]">
-                    Create Area in {lgas.find((l) => l.id === selectedLgaId)?.name || lgas[0]?.name}
+                    {selectedLgaId
+                      ? `Create Area in ${lgas.find((l) => l.id === selectedLgaId)?.name}`
+                      : 'Create your area'}
                   </h4>
                   <button
                     type="button"
@@ -637,7 +710,7 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
                 </div>
                 {gpsCoords && (
                   <p className="text-xs text-[#0F7A4D] font-medium">
-                    📍 This new area will be pinned to your GPS location, not to any existing area.
+                    This new area will be pinned to your GPS location, not to any existing area. Check the State/LGA above is yours before creating.
                   </p>
                 )}
                 <input
@@ -712,12 +785,20 @@ export const ZonePickerModal: React.FC<ZonePickerModalProps> = ({
                     </select>
                   </div>
                 )}
-                <button
-                  type="submit"
-                  className="w-full min-h-[42px] rounded-lg bg-[#141413] hover:bg-[#2A2A27] text-white font-semibold text-sm cursor-pointer"
-                >
-                  Create &amp; Submit First Report
-                </button>
+                {!selectedLgaId && (
+                  <p className="text-xs font-medium text-[#9A5B00]">
+                    Select your State and LGA above first — your area is created inside that LGA.
+                  </p>
+                )}
+                <div className="sticky bottom-0 -mx-4 -mb-4 px-4 pb-4 pt-2 bg-[#FAF9F6]">
+                  <button
+                    type="submit"
+                    disabled={!selectedLgaId || newAreaName.trim().length < 2}
+                    className="w-full min-h-[46px] rounded-lg bg-[#141413] hover:bg-[#2A2A27] disabled:opacity-50 text-white font-semibold text-sm cursor-pointer"
+                  >
+                    Create &amp; Submit First Report
+                  </button>
+                </div>
               </form>
             )}
           </div>

@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { Compass, Loader2, Lock, MapPin, X } from 'lucide-react';
 import { findNearestZone, GPS_ZONE_SNAP_RADIUS_KM } from '../lib/powerEngine';
+import {
+  reverseGeocodeCoords,
+  ReverseGeocodeMatch,
+} from '../lib/reverseGeocode';
 import { ZoneWithStatus } from '../types/lightdey';
 
 interface LocationGateSheetProps {
@@ -10,7 +14,13 @@ interface LocationGateSheetProps {
   fromReportTap?: boolean;
   onClose: () => void;
   onSelectZone: (zoneId: string, zone?: ZoneWithStatus, how?: 'gps' | 'manual') => void;
-  onPickManually: () => void;
+  /** Opens the area picker; carries GPS coords + detected State/LGA
+   *  when GPS succeeded but no existing area is near. */
+  onPickManually: (gps?: {
+    lat: number;
+    lng: number;
+    match: ReverseGeocodeMatch | null;
+  }) => void;
 }
 
 /**
@@ -30,6 +40,11 @@ export const LocationGateSheet: React.FC<LocationGateSheetProps> = ({
   const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [farZone, setFarZone] = useState<{ zone: ZoneWithStatus; distanceKm: number } | null>(null);
+  const [detectedGps, setDetectedGps] = useState<{
+    lat: number;
+    lng: number;
+    match: ReverseGeocodeMatch | null;
+  } | null>(null);
 
   if (!open) return null;
 
@@ -41,27 +56,32 @@ export const LocationGateSheet: React.FC<LocationGateSheetProps> = ({
     setLoading(true);
     setErrorText(null);
     setFarZone(null);
+    setDetectedGps(null);
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLoading(false);
+      async (pos) => {
         const { latitude, longitude } = pos.coords;
         const nearest = findNearestZone(latitude, longitude, zones, 25);
         if (nearest && nearest.distanceKm <= GPS_ZONE_SNAP_RADIUS_KM) {
+          setLoading(false);
           onSelectZone(nearest.zone.id, nearest.zone, 'gps');
           onClose();
-        } else if (nearest) {
-          // Exact location secured, but it is a different area from the
-          // nearest existing one — do not snap. Offer manual naming or
-          // explicitly reporting for the nearest area.
-          setFarZone(nearest);
-          setErrorText(
-            `Location found. You are about ${nearest.distanceKm.toFixed(1)} km from ${nearest.zone.name} — a different area, so we did not select it. Pick or name your own area to report from exactly where you are.`
-          );
-        } else {
-          setErrorText(
-            'Location found, but no area exists near here yet. Pick your State and LGA manually and name your area to unlock reporting.'
-          );
+          return;
         }
+        // Exact location secured, no existing area here — do not snap
+        // to a far area. Reverse-geocode to State/LGA (single Nominatim
+        // request for this explicit tap; exact coords are not stored)
+        // and hand it to the picker so dropdowns are pre-filled.
+        const match = await reverseGeocodeCoords(latitude, longitude);
+        setLoading(false);
+        setDetectedGps({ lat: latitude, lng: longitude, match });
+        if (nearest) setFarZone(nearest);
+        setErrorText(
+          match?.lgaId
+            ? `Location found in ${match.detectedLabel}. No area exists there yet — tap below and name your area to unlock reporting.`
+            : match
+              ? `Location found in ${match.stateName}. Tap below, pick your LGA and name your area to unlock reporting.`
+              : 'Location found, but no area exists near here yet. Pick your State and LGA manually and name your area to unlock reporting.'
+        );
       },
       (err) => {
         setLoading(false);
@@ -129,11 +149,11 @@ export const LocationGateSheet: React.FC<LocationGateSheetProps> = ({
 
           <button
             type="button"
-            onClick={onPickManually}
+            onClick={() => onPickManually(detectedGps || undefined)}
             className="w-full min-h-[50px] rounded-lg border border-[#D6D2C9] bg-[#FAF9F6] hover:border-[#141413] text-sm font-semibold text-[#141413] inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             <MapPin className="w-4 h-4 text-[#0F7A4D]" />
-            <span>Pick my area manually</span>
+            <span>{detectedGps ? 'Name my area' : 'Pick my area manually'}</span>
           </button>
 
           {farZone && (
