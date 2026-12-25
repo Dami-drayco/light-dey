@@ -49,6 +49,11 @@ function LightDeyShell() {
   const store = useLightDeyStore();
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerInitialGps, setPickerInitialGps] = useState<{
+    lat: number;
+    lng: number;
+    match: import('./lib/reverseGeocode').ReverseGeocodeMatch | null;
+  } | null>(null);
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
   const [locationFromReport, setLocationFromReport] = useState(false);
   const [detailZoneId, setDetailZoneId] = useState<string | null>(null);
@@ -339,17 +344,23 @@ function LightDeyShell() {
         fromReportTap={locationFromReport}
         onClose={() => setLocationSheetOpen(false)}
         onSelectZone={(zoneId, zone, how) => store.setHomeZone(zoneId, zone, how)}
-        onPickManually={() => {
+        onPickManually={(gps) => {
           setLocationSheetOpen(false);
+          setPickerInitialGps(gps || null);
           setPickerOpen(true);
         }}
       />
 
       <ZonePickerModal
         open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
+        onClose={() => {
+          setPickerOpen(false);
+          setPickerInitialGps(null);
+        }}
         zones={store.zones}
         currentZoneId={store.homeZone.id}
+        hasSavedHome={store.locationSet}
+        initialGps={pickerInitialGps}
         onSelectZone={(zoneId, zone) => {
           store.setHomeZone(zoneId, zone);
           setActiveTab('home');
