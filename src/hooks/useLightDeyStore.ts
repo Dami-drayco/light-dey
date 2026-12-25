@@ -56,6 +56,9 @@ const STORAGE_KEYS = {
   // synchronously on switch and never overwritten by profile sync, so
   // "Report another area" cannot snap back to the previous area.
   HOME_ZONE: 'lightdey_home_zone_id_v1',
+  // Location-first gate: 'gps' | 'manual' once the user has secured
+  // their exact area. Reporting stays locked until this is set.
+  LOCATION_SET: 'lightdey_location_set_v1',
   CUSTOM_ZONES: 'lightdey_custom_zones_v1',
   LOCAL_REPORTS: 'lightdey_local_reports_v1',
   ALERTS: 'lightdey_flip_alerts_v1',
@@ -136,6 +139,32 @@ export function useLightDeyStore() {
     }
     return stored;
   });
+  // Location-first reporting gate. Existing users (explicit home area,
+  // finished onboarding, or past reports) count as already set and are
+  // never re-prompted or locked out.
+  const [locationSet, setLocationSet] = useState<boolean>(() => {
+    try {
+      if (localStorage.getItem(STORAGE_KEYS.LOCATION_SET)) return true;
+      if (localStorage.getItem(STORAGE_KEYS.HOME_ZONE)) return true;
+      const storedPrefs = readStorage<Partial<UserPreferences>>(STORAGE_KEYS.PREFS, {});
+      return Boolean(storedPrefs.onboardingDone || (storedPrefs.totalReports ?? 0) > 0);
+    } catch {
+      return false;
+    }
+  });
+  const locationSetRef = useRef(locationSet);
+  useEffect(() => {
+    locationSetRef.current = locationSet;
+  }, [locationSet]);
+  const markLocationSet = useCallback((how: 'gps' | 'manual') => {
+    locationSetRef.current = true;
+    setLocationSet(true);
+    try {
+      localStorage.setItem(STORAGE_KEYS.LOCATION_SET, how);
+    } catch {
+      // state still unlocks for this session
+    }
+  }, []);
   const [customZones, setCustomZones] = useState<ZoneWithStatus[]>(() =>
     readStorage<ZoneWithStatus[]>(STORAGE_KEYS.CUSTOM_ZONES, [])
   );
@@ -699,6 +728,12 @@ export function useLightDeyStore() {
       source: ReportSource = 'manual',
       options?: ReportOptions
     ) => {
+      // Backstop for the location-first gate: UI opens the location
+      // sheet, but no report path may slip through before location set.
+      if (!locationSetRef.current) {
+        showToast('Set your exact location first, then report your area.', 'warn');
+        return false;
+      }
       const nowMs = Date.now();
       const gate = canDeviceSubmitReport(zoneId, deviceId, status, localReports, nowMs);
       if (!gate.allowed) {
@@ -937,13 +972,16 @@ export function useLightDeyStore() {
       );
 
       setCustomZones((prev) => [newZone, ...prev.filter((z) => z.id !== newZone.id)]);
+      // Naming your own area is a manual location set — unlock before
+      // the initial-status report so the gate does not block it.
+      markLocationSet(params.gpsCoords ? 'gps' : 'manual');
       await submitReport(newZone.id, params.initialStatus, params.gpsCoords ? 'gps' : 'manual', {
         outageDuration: params.outageDuration,
       });
       showToast(`Added ${cleanName} (${lga.name}, ${lga.stateName})`, 'success');
       return newZone;
     },
-    [deviceId, submitReport, user?.uid, showToast]
+    [deviceId, submitReport, user?.uid, showToast, markLocationSet]
   );
 
   const toggleFollowZone = useCallback(
@@ -983,7 +1021,10 @@ export function useLightDeyStore() {
   );
 
   const setHomeZone = useCallback(
-    async (zoneId: string, knownZone?: ZoneWithStatus) => {
+    async (zoneId: string, knownZone?: ZoneWithStatus, how: 'gps' | 'manual' = 'manual') => {
+      // Choosing an area (GPS-matched or manual) secures the location
+      // and unlocks reporting; switching later keeps it unlocked.
+      markLocationSet(how);
       // Cache the chosen area locally so switching always sticks, even
       // if it falls outside the 100-zone remote load limit. knownZone
       // covers a just-created area that is not in `zones` yet (stale
@@ -1015,7 +1056,7 @@ export function useLightDeyStore() {
         'success'
       );
     },
-    [user, isOnline, showToast, zones]
+    [user, isOnline, showToast, zones, markLocationSet]
   );
 
   const updateSettings = useCallback(
@@ -1208,6 +1249,8 @@ export function useLightDeyStore() {
     prefs,
     zones,
     homeZone,
+    locationSet,
+    markLocationSet,
     allReports,
     localReports,
     pendingQueueCount,
