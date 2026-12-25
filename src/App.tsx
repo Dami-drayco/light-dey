@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeView } from './components/HomeView';
+import { LocationGateSheet } from './components/LocationGateSheet';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ZonePickerModal } from './components/StatusVisuals';
 
@@ -48,6 +49,8 @@ function LightDeyShell() {
   const store = useLightDeyStore();
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [locationSheetOpen, setLocationSheetOpen] = useState(false);
+  const [locationFromReport, setLocationFromReport] = useState(false);
   const [detailZoneId, setDetailZoneId] = useState<string | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [initialCompareIds, setInitialCompareIds] = useState<string[] | null>(null);
@@ -77,6 +80,31 @@ function LightDeyShell() {
       }
     }
   }, [store.zones]);
+
+  // Location-first: first open with no secured location shows the sheet.
+  // Dismissing keeps browsing open; report taps re-open it (below).
+  useEffect(() => {
+    if (!store.locationSet) {
+      const t = window.setTimeout(() => setLocationSheetOpen(true), 600);
+      return () => window.clearTimeout(t);
+    }
+    setLocationSheetOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.locationSet]);
+
+  const gatedReport: typeof store.submitReport = async (...args) => {
+    if (!store.locationSet) {
+      setLocationFromReport(true);
+      setLocationSheetOpen(true);
+      return false;
+    }
+    return store.submitReport(...args);
+  };
+  const reportingLocked = !store.locationSet;
+  const openLocationGate = () => {
+    setLocationFromReport(true);
+    setLocationSheetOpen(true);
+  };
 
   const detailZone = detailZoneId
     ? store.zones.find((z) => z.id === detailZoneId) || null
@@ -203,7 +231,9 @@ function LightDeyShell() {
             zones={store.zones}
             flavour={store.prefs.languageFlavour}
             pendingQueueCount={store.pendingQueueCount}
-            onReport={store.submitReport}
+            onReport={gatedReport}
+            reportingLocked={reportingLocked}
+            onReportLocked={openLocationGate}
             onOpenPicker={() => setPickerOpen(true)}
             onNavigateTab={setActiveTab}
             onOpenZoneDetail={setDetailZoneId}
@@ -225,7 +255,9 @@ function LightDeyShell() {
             zones={store.zones}
             flavour={store.prefs.languageFlavour}
             onOpenZoneDetail={setDetailZoneId}
-            onReport={store.submitReport}
+            onReport={gatedReport}
+            reportingLocked={reportingLocked}
+            onReportLocked={openLocationGate}
             onOpenShareCard={(zId, variant) => openShareCard(zId, variant)}
           />
         )}
@@ -301,6 +333,18 @@ function LightDeyShell() {
       </nav>
 
       {/* Modals */}
+      <LocationGateSheet
+        open={locationSheetOpen && !store.locationSet}
+        zones={store.zones}
+        fromReportTap={locationFromReport}
+        onClose={() => setLocationSheetOpen(false)}
+        onSelectZone={(zoneId, zone, how) => store.setHomeZone(zoneId, zone, how)}
+        onPickManually={() => {
+          setLocationSheetOpen(false);
+          setPickerOpen(true);
+        }}
+      />
+
       <ZonePickerModal
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
@@ -320,7 +364,9 @@ function LightDeyShell() {
         isFollowed={detailZone ? store.prefs.followedZoneIds.includes(detailZone.id) : false}
         isHome={detailZone ? detailZone.id === store.homeZone.id : false}
         onClose={() => setDetailZoneId(null)}
-        onReport={store.submitReport}
+        onReport={gatedReport}
+            reportingLocked={reportingLocked}
+            onReportLocked={openLocationGate}
         onToggleFollow={store.toggleFollowZone}
         onSetHome={store.setHomeZone}
         onFlagZone={store.flagZone}
@@ -342,7 +388,9 @@ function LightDeyShell() {
         open={onboardingOpen}
         homeZone={store.homeZone}
         onOpenPicker={() => setPickerOpen(true)}
-        onReport={store.submitReport}
+        onReport={gatedReport}
+            reportingLocked={reportingLocked}
+            onReportLocked={openLocationGate}
         onFinish={() => {
           store.updateSettings({ onboardingDone: true });
           setOnboardingOpen(false);
