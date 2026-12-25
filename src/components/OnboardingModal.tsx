@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, MapPin, PowerOff, Zap } from 'lucide-react';
+import { ArrowRight, Lock, MapPin, PowerOff, Zap } from 'lucide-react';
 import { ReportOptions, ReportSource, ZoneWithStatus } from '../types/lightdey';
 
 interface OnboardingModalProps {
@@ -8,6 +8,8 @@ interface OnboardingModalProps {
   onOpenPicker: () => void;
   onReport: (zoneId: string, status: 'on' | 'off', source?: ReportSource, options?: ReportOptions) => Promise<boolean>;
   onFinish: () => void;
+  reportingLocked?: boolean;
+  onReportLocked?: () => void;
 }
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
@@ -16,6 +18,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onOpenPicker,
   onReport,
   onFinish,
+  reportingLocked,
+  onReportLocked,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   if (!open) return null;
@@ -92,23 +96,25 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <button
                 type="button"
                 onClick={async () => {
+                  if (reportingLocked) { onReportLocked?.(); return; }
                   await onReport(homeZone.id, 'on', 'manual');
                   onFinish();
                 }}
-                className="min-h-[54px] rounded-lg bg-[#0F7A4D] hover:bg-[#0B5D3A] text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                className={`min-h-[54px] rounded-lg bg-[#0F7A4D] hover:bg-[#0B5D3A] text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer ${reportingLocked ? 'opacity-60' : ''}`}
               >
-                <Zap className="w-4 h-4" />
+                {reportingLocked ? <Lock className="w-4 h-4" /> : <Zap className="w-4 h-4" />}
                 <span>Light Dey</span>
               </button>
               <button
                 type="button"
                 onClick={async () => {
+                  if (reportingLocked) { onReportLocked?.(); return; }
                   await onReport(homeZone.id, 'off', 'manual');
                   onFinish();
                 }}
-                className="min-h-[54px] rounded-lg bg-[#C81E1E] hover:bg-[#A61717] text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                className={`min-h-[54px] rounded-lg bg-[#C81E1E] hover:bg-[#A61717] text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer ${reportingLocked ? 'opacity-60' : ''}`}
               >
-                <PowerOff className="w-4 h-4" />
+                {reportingLocked ? <Lock className="w-4 h-4" /> : <PowerOff className="w-4 h-4" />}
                 <span>No Light</span>
               </button>
             </div>

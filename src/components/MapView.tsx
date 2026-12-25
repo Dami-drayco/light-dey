@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { ArrowUpRight, Check, Layers, MapPin, PowerOff, Share2, X, Zap } from 'lucide-react';
+import { ArrowUpRight, Check, Layers, Lock, MapPin, PowerOff, Share2, X, Zap } from 'lucide-react';
 import {
   formatFreshness,
   formatNaira,
@@ -17,6 +17,8 @@ interface MapViewProps {
   onOpenZoneDetail: (zoneId: string) => void;
   onReport: (zoneId: string, status: 'on' | 'off', source?: ReportSource, options?: ReportOptions) => Promise<boolean>;
   onOpenShareCard: (zoneId: string, variant?: ShareCardVariant) => void;
+  reportingLocked?: boolean;
+  onReportLocked?: () => void;
 }
 
 const CITY_JUMPS = [
@@ -34,7 +36,10 @@ export const MapView: React.FC<MapViewProps> = ({
   onOpenZoneDetail,
   onReport,
   onOpenShareCard,
+  reportingLocked,
+  onReportLocked,
 }) => {
+  const guardReport = (fn: () => void) => (reportingLocked ? onReportLocked?.() : fn());
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -357,10 +362,12 @@ export const MapView: React.FC<MapViewProps> = ({
                     <button
                       type="button"
                       onClick={() =>
-                        onReport(
-                          selectedZone.id,
-                          selectedZone.live.status === 'on' ? 'on' : 'off',
-                          'confirm'
+                        guardReport(() =>
+                          onReport(
+                            selectedZone.id,
+                            selectedZone.live.status === 'on' ? 'on' : 'off',
+                            'confirm'
+                          )
                         )
                       }
                       className="w-full min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FEF7E6] border border-[#D97706] text-[#7A4B00] font-semibold text-xs cursor-pointer"
@@ -377,18 +384,18 @@ export const MapView: React.FC<MapViewProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => onReport(selectedZone.id, 'on', 'manual')}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0F7A4D] hover:bg-[#0B5D3A] text-white font-semibold text-xs cursor-pointer"
+                    onClick={() => guardReport(() => onReport(selectedZone.id, 'on', 'manual'))}
+                    className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0F7A4D] hover:bg-[#0B5D3A] text-white font-semibold text-xs cursor-pointer ${reportingLocked ? 'opacity-60' : ''}`}
                   >
-                    <Zap className="w-4 h-4" />
+                    {reportingLocked ? <Lock className="w-4 h-4" /> : <Zap className="w-4 h-4" />}
                     <span>Light Dey</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowOutagePicker((v) => !v)}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#C81E1E] hover:bg-[#A61717] text-white font-semibold text-xs cursor-pointer"
+                    onClick={() => guardReport(() => setShowOutagePicker((v) => !v))}
+                    className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#C81E1E] hover:bg-[#A61717] text-white font-semibold text-xs cursor-pointer ${reportingLocked ? 'opacity-60' : ''}`}
                   >
-                    <PowerOff className="w-4 h-4" />
+                    {reportingLocked ? <Lock className="w-4 h-4" /> : <PowerOff className="w-4 h-4" />}
                     <span>No Light</span>
                   </button>
                 </div>

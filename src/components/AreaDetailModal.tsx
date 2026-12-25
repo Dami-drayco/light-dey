@@ -6,6 +6,7 @@ import {
   Check,
   Flag,
   Home,
+  Lock,
   PowerOff,
   Share2,
   X,
@@ -38,6 +39,8 @@ interface AreaDetailModalProps {
   onSetHome: (zoneId: string) => void;
   onFlagZone: (zoneId: string) => void;
   onOpenShareCard: (zoneId: string, variant?: ShareCardVariant) => void;
+  reportingLocked?: boolean;
+  onReportLocked?: () => void;
 }
 
 export const AreaDetailModal: React.FC<AreaDetailModalProps> = ({
@@ -51,7 +54,10 @@ export const AreaDetailModal: React.FC<AreaDetailModalProps> = ({
   onSetHome,
   onFlagZone,
   onOpenShareCard,
+  reportingLocked,
+  onReportLocked,
 }) => {
+  const guardReport = (fn: () => void) => (reportingLocked ? onReportLocked?.() : fn());
   const [showOutagePicker, setShowOutagePicker] = useState(false);
   if (!zone) return null;
   const copy = getStatusActionCopy(flavour);
@@ -123,7 +129,9 @@ export const AreaDetailModal: React.FC<AreaDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  onReport(zone.id, zone.live.status === 'on' ? 'on' : 'off', 'confirm')
+                  guardReport(() =>
+                    onReport(zone.id, zone.live.status === 'on' ? 'on' : 'off', 'confirm')
+                  )
                 }
                 className="w-full min-h-[46px] px-4 rounded-lg bg-[#FEF7E6] hover:bg-[#FDECC8] border border-[#D97706] text-[#7A4B00] font-bold text-sm flex items-center justify-between gap-2 cursor-pointer"
               >
@@ -138,18 +146,18 @@ export const AreaDetailModal: React.FC<AreaDetailModalProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => onReport(zone.id, 'on', 'manual')}
-                className="min-h-[50px] px-4 rounded-lg bg-[#0F7A4D] hover:bg-[#0B5D3A] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                onClick={() => guardReport(() => onReport(zone.id, 'on', 'manual'))}
+                className={`min-h-[50px] px-4 rounded-lg bg-[#0F7A4D] hover:bg-[#0B5D3A] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer ${reportingLocked ? 'opacity-60' : ''}`}
               >
-                <Zap className="w-4 h-4" />
+                {reportingLocked ? <Lock className="w-4 h-4" /> : <Zap className="w-4 h-4" />}
                 <span>{copy.onBtn}</span>
               </button>
               <button
                 type="button"
-                onClick={() => setShowOutagePicker((v) => !v)}
-                className="min-h-[50px] px-4 rounded-lg bg-[#C81E1E] hover:bg-[#A61717] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                onClick={() => guardReport(() => setShowOutagePicker((v) => !v))}
+                className={`min-h-[50px] px-4 rounded-lg bg-[#C81E1E] hover:bg-[#A61717] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer ${reportingLocked ? 'opacity-60' : ''}`}
               >
-                <PowerOff className="w-4 h-4" />
+                {reportingLocked ? <Lock className="w-4 h-4" /> : <PowerOff className="w-4 h-4" />}
                 <span>{copy.offBtn}</span>
               </button>
             </div>
@@ -169,7 +177,9 @@ export const AreaDetailModal: React.FC<AreaDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    onReport(zone.id, zone.live.status === 'on' ? 'on' : 'off', 'confirm')
+                    guardReport(() =>
+                      onReport(zone.id, zone.live.status === 'on' ? 'on' : 'off', 'confirm')
+                    )
                   }
                   className="min-h-[40px] px-3.5 rounded-lg border border-[#D6D2C9] bg-[#FAF9F6] text-xs font-semibold text-[#141413] inline-flex items-center gap-1.5 hover:border-[#141413] cursor-pointer"
                 >

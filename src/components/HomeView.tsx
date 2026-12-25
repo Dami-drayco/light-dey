@@ -5,6 +5,7 @@ import {
   Check,
   Clock,
   Compass,
+  Lock,
   Map as MapIcon,
   MapPin,
   PowerOff,
@@ -36,6 +37,8 @@ interface HomeViewProps {
   onNavigateTab: (tab: AppTab) => void;
   onOpenZoneDetail: (zoneId: string) => void;
   onOpenShareCard: (zoneId: string, variant?: ShareCardVariant) => void;
+  reportingLocked?: boolean;
+  onReportLocked?: () => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -48,8 +51,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onNavigateTab,
   onOpenZoneDetail,
   onOpenShareCard,
+  reportingLocked,
+  onReportLocked,
 }) => {
   const copy = getStatusActionCopy(flavour);
+  const guardReport = (fn: () => void) => (reportingLocked ? onReportLocked?.() : fn());
   const freshness = formatFreshness(homeZone.live.updatedAtMs, homeZone.live.status);
   const durationLine = formatStateDuration(
     homeZone.live.status,
@@ -155,10 +161,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  onReport(
-                    homeZone.id,
-                    homeZone.live.status === 'on' ? 'on' : 'off',
-                    'confirm'
+                  guardReport(() =>
+                    onReport(
+                      homeZone.id,
+                      homeZone.live.status === 'on' ? 'on' : 'off',
+                      'confirm'
+                    )
                   )
                 }
                 className="w-full min-h-[50px] px-4 rounded-lg bg-[#FEF7E6] hover:bg-[#FDECC8] border border-[#D97706] text-[#7A4B00] font-bold text-sm flex items-center justify-between gap-3 transition-colors cursor-pointer"
@@ -177,26 +185,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => onReport(homeZone.id, 'on', 'manual')}
-                className="min-h-[64px] px-4 py-3 rounded-xl bg-[#0F7A4D] hover:bg-[#0B5D3A] active:translate-y-px text-white font-bold text-left transition-all flex items-center justify-between gap-2 cursor-pointer"
+                onClick={() => guardReport(() => onReport(homeZone.id, 'on', 'manual'))}
+                className={`min-h-[64px] px-4 py-3 rounded-xl bg-[#0F7A4D] hover:bg-[#0B5D3A] active:translate-y-px text-white font-bold text-left transition-all flex items-center justify-between gap-2 cursor-pointer ${reportingLocked ? 'opacity-60' : ''}`}
               >
                 <div>
                   <div className="text-base leading-tight">{copy.onBtn}</div>
-                  <div className="text-xs font-normal text-white/80 mt-0.5">{copy.onSub}</div>
+                  <div className="text-xs font-normal text-white/80 mt-0.5">{reportingLocked ? 'Set your location first' : copy.onSub}</div>
                 </div>
-                <Zap className="w-5 h-5 shrink-0" />
+                {reportingLocked ? <Lock className="w-5 h-5 shrink-0" /> : <Zap className="w-5 h-5 shrink-0" />}
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowOutagePicker((v) => !v)}
-                className="min-h-[64px] px-4 py-3 rounded-xl bg-[#C81E1E] hover:bg-[#A61717] active:translate-y-px text-white font-bold text-left transition-all flex items-center justify-between gap-2 cursor-pointer"
+                onClick={() => guardReport(() => setShowOutagePicker((v) => !v))}
+                className={`min-h-[64px] px-4 py-3 rounded-xl bg-[#C81E1E] hover:bg-[#A61717] active:translate-y-px text-white font-bold text-left transition-all flex items-center justify-between gap-2 cursor-pointer ${reportingLocked ? 'opacity-60' : ''}`}
               >
                 <div>
                   <div className="text-base leading-tight">{copy.offBtn}</div>
-                  <div className="text-xs font-normal text-white/80 mt-0.5">{copy.offSub}</div>
+                  <div className="text-xs font-normal text-white/80 mt-0.5">{reportingLocked ? 'Set your location first' : copy.offSub}</div>
                 </div>
-                <PowerOff className="w-5 h-5 shrink-0" />
+                {reportingLocked ? <Lock className="w-5 h-5 shrink-0" /> : <PowerOff className="w-5 h-5 shrink-0" />}
               </button>
             </div>
 
@@ -225,10 +233,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() =>
-                      onReport(
-                        homeZone.id,
-                        homeZone.live.status === 'on' ? 'on' : 'off',
-                        'confirm'
+                      guardReport(() =>
+                        onReport(
+                          homeZone.id,
+                          homeZone.live.status === 'on' ? 'on' : 'off',
+                          'confirm'
+                        )
                       )
                     }
                     className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-lg border border-[#D6D2C9] bg-[#FAF9F6] text-sm font-medium text-[#141413] hover:border-[#141413] transition-colors cursor-pointer"
