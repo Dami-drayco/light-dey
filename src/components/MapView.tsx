@@ -39,7 +39,9 @@ export const MapView: React.FC<MapViewProps> = ({
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
 
-  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(zones[0]?.id || null);
+  // No default selection: opening on zones[0] made every visitor land on
+  // the first reported area (Legit Hub). Start neutral, tap a pin to inspect.
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | 'on' | 'off'>('all');
   const [showOutagePicker, setShowOutagePicker] = useState(false);
 
@@ -57,55 +59,78 @@ export const MapView: React.FC<MapViewProps> = ({
     if (!mapContainerRef.current || mapRef.current) return;
 
     const map = L.map(mapContainerRef.current, {
-      center: [6.5244, 3.41],
-      zoom: 11,
+      // Open on all of Nigeria, not one reported area.
+      center: [9.082, 8.6753],
+      zoom: 6,
       zoomControl: false,
     });
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    // Keyless tiles only — no API key anywhere. OpenStreetMap primary;
-    // if its tiles fail on the user's network, fall back to CARTO
-    // (also keyless), and vice versa. A single blocked CDN must not
-    // leave a blank grey map.
+    // Free keyless tiles only — no API key anywhere. Do NOT use CARTO
+    // basemaps: since 2026 they return "API KEY REQUIRED" placeholder
+    // tiles that load successfully, so tileerror never fires and the
+    // map looks broken. OpenStreetMap primary, OSM Germany mirror and
+    // Esri World Street Map as fallbacks — all free, no key.
     const tileSources = [
       {
         url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
         attribution: '&copy; OpenStreetMap contributors',
         subdomains: undefined as string | undefined,
+        maxZoom: 19,
       },
       {
-        url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-        subdomains: 'abcd',
+        url: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
+        attribution: '&copy; OpenStreetMap contributors',
+        subdomains: undefined as string | undefined,
+        maxZoom: 19,
+      },
+      {
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        attribution: 'Tiles &copy; Esri',
+        subdomains: undefined as string | undefined,
+        maxZoom: 18,
       },
     ];
     let sourceIndex = 0;
     let tileErrors = 0;
+    let tilesLoaded = false;
+    let loadTimer: number | undefined;
     const addTiles = () => {
       const src = tileSources[sourceIndex];
       const layer = L.tileLayer(src.url, {
         attribution: src.attribution,
         subdomains: src.subdomains ?? 'abc',
-        maxZoom: 19,
+        maxZoom: src.maxZoom,
         keepBuffer: 4,
         updateWhenIdle: false,
       });
+      const swapToNext = () => {
+        if (sourceIndex >= tileSources.length - 1) return;
+        sourceIndex += 1;
+        tileErrors = 0;
+        tilesLoaded = false;
+        map.removeLayer(layer);
+        addTiles();
+      };
       layer.on('tileerror', () => {
         tileErrors += 1;
         // A few failed tiles can be transient; a run of them means this
-        // CDN is unreachable here — swap to the other keyless source.
-        if (tileErrors >= 6 && sourceIndex < tileSources.length - 1) {
-          sourceIndex += 1;
-          tileErrors = 0;
-          map.removeLayer(layer);
-          addTiles();
-        }
+        // CDN is unreachable here — swap to the next free source.
+        if (tileErrors >= 4) swapToNext();
       });
       layer.on('tileload', () => {
         tileErrors = 0;
+        tilesLoaded = true;
+        window.clearTimeout(loadTimer);
       });
       layer.addTo(map);
+      // If no tile arrives at all within 7s, this source is hanging on
+      // the user's network — move on instead of showing a blank map.
+      window.clearTimeout(loadTimer);
+      loadTimer = window.setTimeout(() => {
+        if (!tilesLoaded) swapToNext();
+      }, 7000);
     };
     addTiles();
 
@@ -117,13 +142,8 @@ export const MapView: React.FC<MapViewProps> = ({
     mapRef.current = map;
     markersLayerRef.current = layerGroup;
 
-    // Open on the actual areas (e.g. Ibadan), not empty Lagos.
-    if (zones.length > 0) {
-      const bounds = L.latLngBounds(zones.map((z) => [z.centreLat, z.centreLng] as [number, number]));
-      if (bounds.isValid()) {
-        map.fitBounds(bounds.pad(0.35), { maxZoom: 13 });
-      }
-    }
+    // Stay on the all-Nigeria view. Fitting bounds to reported zones made
+    // every visitor open zoomed into the first area (Legit Hub).
 
     return () => {
       window.clearTimeout(sizeTimer);
